@@ -33,7 +33,7 @@ Every ingredient has three taste stats: Bitter, Sweet and Sour. One pour is 1 un
 A recipe starts as a base plus one modifier: 3 × 12 = 36 recipes. Stir when both have the same density (their highest stat), shake when they don't. Every recipe below can then be:
 
 - served **mixed** from the Shake Mixer, with 1 adjustment point at the end;
-- **layered** from the Stir Cup, scoring the per-unit average × 1.5 rounded up, with 2 adjustment points at the end;
+- **layered** from the Stir Cup, scoring the sum of every different drink in the glass (each counted once), with 2 adjustment points at the end;
 - extended with more modifiers, as long as it fits the glass.
 
 Customer orders are made from these recipes, so every order can be made.
@@ -126,7 +126,7 @@ Each character's usual, made only from the ingredients above, so every one can b
 | Drink | For | Recipe, in pouring order | Taste (Bitter / Sweet / Sour) | Served |
 |---|---|---|---|---|
 | **Neon Storm** | [Sabre](Characters/Sabre.md) | Whiskey, Espresso (shake), Cola (shake) | +4 / +1 / 0 | Mixed, Mug, Cold, Cherry |
-| **Spirit Order** | [Ember](Characters/Ember.md) | Layer 1: Bourbon, Grenadine (shake). Layer 2: Bourbon, Dark Caramel (shake). | −1 / +6 / 0 | Layered, Coupe, Cherry |
+| **Spirit Order** | [Ember](Characters/Ember.md) | Layer 1: Bourbon, Grenadine (shake). Layer 2: Bourbon, Dark Caramel (shake). | −2 / +7 / −1 | Layered, Coupe, Cherry |
 | **Golden Standard** | [Vex](Characters/Vex.md) | Tequila, Lime Juice (stir), Orange Peel (stir), Syrup (shake) | +2 / +1 / +3 | Mixed, Martini, Cold, Orange |
 | **Cozy Cup** | [Cloudy](Characters/Cloudy.md) | Bourbon, Dark Caramel (shake), Syrup (shake) | 0 / +4 / −1 | Mixed, Mug, Mint |
 

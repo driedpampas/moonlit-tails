@@ -64,6 +64,10 @@ namespace MoonlitTails.Gameplay
         [Tooltip("Seconds between one customer leaving and the next one coming in.")]
         public float nextCustomerDelay = 2f;
 
+        [Header("Money")]
+        [Tooltip("Each order's tip is random between Min and Max. Pay Percent is how much of it a drink with 0, 1, 2… penalty points pays; with more the customer refuses it.")]
+        [SerializeField] PayRules pay = new PayRules();
+
         [Header("Scene")]
         [SerializeField] ServeStation serve;
         [Tooltip("Where the player stands (MK_PlayerStart).")]
@@ -78,6 +82,9 @@ namespace MoonlitTails.Gameplay
 
         public IReadOnlyList<SeatState> Seats => states;
         public int ServedCount { get; private set; }
+        /// <summary>Coins earned tonight.</summary>
+        public int Money { get; private set; }
+        public PayRules Pay => pay;
         /// <summary>The customer in the bar (an index into <see cref="Seats"/>), or -1 between customers.</summary>
         public int Current { get; private set; } = -1;
         public Visit Phase { get; private set; }
@@ -227,6 +234,7 @@ namespace MoonlitTails.Gameplay
             if (playerSpot) c.Body.rotation = Quaternion.LookRotation(Flat(playerSpot.position - c.Body.position));
             Phase = Visit.AtBar;
             if (!OrderGenerator.TryGenerate(rng, glasses, garnishColors, out var order)) return;
+            order.Tip = pay.RollTip(rng);
             c.Order = order;
             c.Missed = false;
             Say(Current, Pick(c.Profile.greetings), GameVisuals.Ink, 6f);
@@ -256,6 +264,7 @@ namespace MoonlitTails.Gameplay
         /// <summary>Gives a customer this order (replacing theirs) and redraws their ticket. Used by the demo and tests.</summary>
         public void SetOrder(int seat, DrinkOrder order)
         {
+            if (order.Tip <= 0) order.Tip = pay.RollTip(rng);
             var c = states[seat];
             c.Order = order;
             c.Missed = false;
@@ -283,49 +292,46 @@ namespace MoonlitTails.Gameplay
             states[seat].Bubble.Flash(text, color, seconds);
         }
 
-        /// <summary>Hands a drink over. Picks the open order it matches best and says how it went.</summary>
+        /// <summary>
+        /// Hands a drink over to the open order it matches best (fewest penalty points) and says how it went. With
+        /// fewer than <see cref="PayRules.refuseAt"/> penalties the customer takes it and pays, less for each penalty;
+        /// otherwise they refuse it and keep waiting.
+        /// </summary>
         public bool TryServe(ServedDrink drink, out string summary)
         {
-            int best = -1, bestScore = int.MaxValue;
+            int best = -1, penalties = int.MaxValue;
             for (int i = 0; i < states.Count; i++)
             {
                 if (states[i].Order == null) continue;
-                int score = Score(Finishing.Check(states[i].Order, drink));
-                if (score < bestScore) { bestScore = score; best = i; }
+                int p = Finishing.Penalties(states[i].Order, drink);
+                if (p < penalties) { penalties = p; best = i; }
             }
             if (best < 0) { summary = "Nobody's waiting for a drink"; return false; }
 
             var c = states[best];
             var miss = Finishing.Check(c.Order, drink);
-            if (miss == Mismatch.None)
+            string what = miss == Mismatch.None ? "" : "\n<size=80%>" + Explain(c.Order, drink, miss) + "</size>";
+            string points = penalties == 1 ? "1 penalty" : $"{penalties} penalties";
+            if (pay.Accepts(penalties))
             {
+                int coins = pay.Pay(c.Order.Tip, penalties);
                 ServedCount++;
+                Money += coins;
                 var story = c.Profile.story;
                 string line = c.StoryIndex < story.Length ? story[c.StoryIndex++] : c.Profile.storyDone;
-                Say(best, Pick(c.Profile.thanks) + "\n<size=85%>" + line + "</size>", GameVisuals.Good, 10f);
+                Say(best, Pick(c.Profile.thanks) + what + "\n<size=85%>" + line + "</size>", GameVisuals.Good, 10f);
                 c.Order = null;
                 if (best == Current && Phase == Visit.AtBar) { Phase = Visit.Served; phaseUntil = Time.time + leaveDelay; }
                 ShowTicket(best);
-                summary = $"{c.DisplayName} loved it!";
+                summary = penalties == 0 ? $"{c.DisplayName} loved it! +{coins} coins" : $"{c.DisplayName} took it: +{coins} coins ({points})";
                 return true;
             }
 
             c.Missed = true;
-            Say(best, Pick(c.Profile.wrong) + "\n<size=80%>" + Explain(c.Order, drink, miss) + "</size>", GameVisuals.Bad, 8f);
+            Say(best, Pick(c.Profile.wrong) + what, GameVisuals.Bad, 8f);
             ShowTicket(best);
-            summary = $"Not quite right for {c.DisplayName}";
+            summary = $"{c.DisplayName} won't take it ({points})";
             return false;
-        }
-
-        static int Score(Mismatch m)
-        {
-            int s = 0;
-            if ((m & Mismatch.Taste) != 0) s += 10;
-            if ((m & Mismatch.Method) != 0) s += 4;
-            if ((m & Mismatch.Glass) != 0) s += 3;
-            if ((m & Mismatch.Cold) != 0) s += 1;
-            if ((m & Mismatch.Color) != 0) s += 1;
-            return s;
         }
 
         static string Explain(DrinkOrder o, ServedDrink d, Mismatch m)

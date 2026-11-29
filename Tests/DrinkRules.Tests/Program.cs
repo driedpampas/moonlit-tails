@@ -62,10 +62,6 @@ static class Program
         Eq(0, Taste.SharedPositive(new Taste(-1, 0, 0), new Taste(-1, 0, 0)), "negatives share nothing");
 
         // --- Rounding
-        Eq(2, Layering.CeilDiv(3, 2), "ceil 1.5 = 2");
-        Eq(-1, Layering.CeilDiv(-3, 2), "ceil -1.5 = -1 (toward +inf)");
-        Eq(0, Layering.CeilDiv(0, 5), "ceil 0");
-        Eq(-2, Layering.CeilDiv(-4, 2), "ceil -2 = -2");
 
         // --- Mixing
         var tonic = L(TonicWater); var syrup = L(Syrup); var peel = L(OrangePeel);
@@ -97,14 +93,15 @@ static class Program
         Check(!Layering.Holds(new Taste(0, 2, 0), new Taste(0, 2, 0)), "same base value collapses even when everything is shared");
 
         var r1 = Layering.Resolve(new[] { bourbonCola, whiskeyCola }, GlassLength.Short);
-        Check(r1.Ok && r1.Stats == new Taste(3, 4, 0), "A,B = ceil(1.5 * avg) = (2.25,3.75,0) -> (3,4,0)");
+        Check(r1.Ok && r1.Stats == new Taste(3, 5, 0), "A,B adds up: (1,3,0) + (2,2,0) = (3,5,0)");
         var r2 = Layering.Resolve(new[] { bourbonCola, bourbonCola, whiskeyCola }, GlassLength.Short);
-        Check(r2.Ok && r2.Stats == new Taste(2, 4, 0), "A,A,B averages per unit: (2A+B)/3 * 1.5");
+        Check(r2.Ok && r2.Stats == new Taste(3, 5, 0), "A,A,B: pouring the same drink again adds nothing");
         var r3 = Layering.Resolve(new[] { whiskeyCola }, GlassLength.Short);
-        Check(r3.Ok && r3.Stats == new Taste(3, 3, 0), "a single layer still gets x1.5");
-        var sourWhiskey = Drink(Whiskey, SourMix); // (0,-1,3)
-        var r4 = Layering.Resolve(new[] { sourWhiskey }, GlassLength.Short);
-        Check(r4.Ok && r4.Stats == new Taste(0, -1, 5), "negative stats round up toward zero: -1.5 -> -1");
+        Check(r3.Ok && r3.Stats == new Taste(2, 2, 0), "a single layer is just that drink's stats");
+        var r4 = Layering.Resolve(new[] { bourbonCola, whiskeyCola, bourbonCola }, GlassLength.Short);
+        Check(r4.Ok && r4.Stats == new Taste(3, 5, 0), "A,B,A: a drink already in the glass adds nothing, even on top of another");
+        var r4b = Layering.Resolve(new[] { Drink(Whiskey, SourMix), bourbonCola }, GlassLength.Short);
+        Eq(new Taste(1, 2, 3), r4b.Stats, "negative stats add up too: (0,-1,3) + (1,3,0)");
 
         // Only the two layers that fail collapse. A,B collapse (same base value); B,C would hold but B already collapsed.
         var a = Drink(Whiskey, TonicWater);    // (2,0,0)
@@ -112,7 +109,7 @@ static class Program
         var c = Drink(Bourbon, Cola);          // (1,3,0)
         var r5 = Layering.Resolve(new[] { a, b, c }, GlassLength.Short);
         Check(r5.Ok && r5.Collapsed[0] && r5.Collapsed[1] && !r5.Collapsed[2], "only the failing pair collapses");
-        Eq(new Taste(1, 2, 0), r5.Stats, "collapsed layers count as 0 but still count as units");
+        Eq(new Taste(1, 3, 0), r5.Stats, "collapsed layers add nothing");
         // A,B,C where only the middle pair fails: the third layer collapses along with the second, the first survives
         var r6 = Layering.Resolve(new[] { c, bourbonCola /*same drink, merges*/, whiskeyCola }, GlassLength.Short);
         Check(r6.Ok && !r6.Collapsed.Any(x => x), "same drink touching itself merges and does not collapse");
@@ -157,6 +154,28 @@ static class Program
         var anyGlass = new DrinkOrder { Target = Taste.Zero, Method = PrepMethod.Mixed };
         Eq(Mismatch.None, Finishing.Check(anyGlass, new ServedDrink { Stats = Taste.Zero, Method = PrepMethod.Mixed, GlassVariant = "Mug_02", Cold = true, Color = "Pink" }), "unrequested extras are fine");
 
+        // --- Penalties and pay
+        var perfect = new ServedDrink { Stats = new Taste(1, 2, 0), Method = PrepMethod.Mixed, GlassVariant = "Rocks_01", Cold = true, Color = "Lime" };
+        Eq(0, Finishing.Penalties(order, perfect), "a perfect drink has no penalties");
+        perfect.Stats = new Taste(1, 3, 0);
+        Eq(1, Finishing.Penalties(order, perfect), "Sweet 3 instead of 2 is 1 penalty");
+        perfect.Stats = new Taste(1, 4, 0);
+        Eq(2, Finishing.Penalties(order, perfect), "a stat off by 2 is 2 penalties");
+        perfect.Stats = new Taste(0, 3, 0);
+        Eq(2, Finishing.Penalties(order, perfect), "two stats off by 1 are 2 penalties");
+        perfect.Stats = order.Target; perfect.Cold = false; perfect.Color = "Orange"; perfect.Method = PrepMethod.Layered; perfect.GlassVariant = "Wine";
+        Eq(4, Finishing.Penalties(order, perfect), "method, glass, cold and garnish are 1 penalty each");
+        Eq(0, Finishing.Penalties(anyGlass, new ServedDrink { Stats = Taste.Zero, Method = PrepMethod.Mixed, GlassVariant = "Mug_02", Cold = true, Color = "Pink" }), "unrequested extras cost nothing");
+        var payRules = new PayRules();
+        Eq(12, payRules.Pay(12, 0), "a perfect drink pays the whole tip");
+        Eq(9, payRules.Pay(12, 1), "1 penalty pays 75% of the tip");
+        Eq(3, payRules.Pay(12, 2), "2 penalties pay 25% of the tip");
+        Eq(8, payRules.Pay(10, 1), "75% of 10 = 7.5 rounds to 8");
+        Check(payRules.Accepts(2) && !payRules.Accepts(3), "3 penalties and the customer refuses it");
+        Eq(0, payRules.Pay(12, 3), "a refused drink pays nothing");
+        var tipRng = new Random(5);
+        Check(Enumerable.Range(0, 500).Select(_ => payRules.RollTip(tipRng)).All(t => t >= payRules.minTip && t <= payRules.maxTip), "tips are random between min and max");
+
         // --- Order generator: every order must be makeable with the rules (brute force check)
         var glasses = new[] { new GlassVariant("Shot", GlassLength.Short), new GlassVariant("Rocks", GlassLength.Medium), new GlassVariant("Highball", GlassLength.Long) };
         var colors = new[] { "Lime", "Cherry" };
@@ -180,8 +199,11 @@ static class Program
             foreach (var x in prepared) foreach (var y in prepared)
             {
                 if (x.RecipeKey == y.RecipeKey || !Layering.Holds(x.Stats, y.Stats)) continue;
-                foreach (var pat in new[] { new[] { x, y }, new[] { x, x, y }, new[] { x, y, x }, new[] { x, y, y } })
-                    if (pat.Length <= cap) set.Add(Layering.Resolve(pat, GlassLength.Long).Stats);
+                set.Add(Layering.Resolve(new[] { x, y }, GlassLength.Long).Stats);
+                if (cap < 3) continue;
+                foreach (var z in prepared)
+                    if (z.RecipeKey != x.RecipeKey && z.RecipeKey != y.RecipeKey && Layering.Holds(y.Stats, z.Stats))
+                        set.Add(Layering.Resolve(new[] { x, y, z }, GlassLength.Long).Stats);
             }
             layerReach[cap] = set;
         }
@@ -237,7 +259,7 @@ static class Program
         Check(Layering.Holds(emberRed.Stats, emberDark.Stats), "Ember's two layers hold");
         var ember = Layering.Resolve(new[] { emberRed, emberDark }, GlassLength.Medium);
         Check(ember.Ok && !ember.Collapsed.Any(c => c), "Ember's Spirit Order layers in a Coupe without collapsing");
-        Eq(new Taste(-1, 6, 0), ember.Stats, "Ember's Spirit Order: Bourbon + Grenadine under Bourbon + Dark Caramel");
+        Eq(new Taste(-2, 7, -1), ember.Stats, "Ember's Spirit Order: Bourbon + Grenadine under Bourbon + Dark Caramel");
 
         // ---- ingredient ids (stored in prefabs: the numbers must never change)
         var pinned = new (IngredientId id, int value)[]

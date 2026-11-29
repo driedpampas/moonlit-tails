@@ -110,10 +110,14 @@ namespace MoonlitTails.Drinks
             var glass = fits[rng.Next(fits.Count)];
             int cap = Glass.Capacity(glass.Length);
 
-            // patterns that a prepared drink (2 units) can fill: A,B or A,A,B or A,B,A or A,B,B
-            var patterns = new List<Liquid[]> { new[] { a, b2 } };
-            if (cap >= 3) { patterns.Add(new[] { a, a, b2 }); patterns.Add(new[] { a, b2, a }); patterns.Add(new[] { a, b2, b2 }); }
-            var pours = patterns[rng.Next(patterns.Count)];
+            // A,B, or A,B,C in a glass that fits three: each different drink adds its whole stats, so a third drink
+            // makes a bigger order (pouring a drink that's already in the glass again would add nothing)
+            var pours = new[] { a, b2 };
+            if (cap >= 3 && rng.Next(2) == 0)
+            {
+                var thirds = drinks.Where(d => d.RecipeKey != a.RecipeKey && d.RecipeKey != b2.RecipeKey && Layering.Holds(b2.Stats, d.Stats)).ToList();
+                if (thirds.Count > 0) pours = new[] { a, b2, thirds[rng.Next(thirds.Count)] };
+            }
 
             var result = Layering.Resolve(pours, glass.Length);
             return new DrinkOrder

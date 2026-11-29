@@ -119,7 +119,7 @@ namespace MoonlitTails.Gameplay
             if (!glass)
             {
                 title.text = "<b>Serve here</b>";
-                info.text = $"Put a glass on the coaster\n<size=80%>Served tonight: {game.ServedCount}</size>";
+                info.text = $"Put a glass on the coaster\n<size=80%>Served tonight: {game.ServedCount} · Coins: {game.Money}</size>";
                 bars.Show(Taste.Zero, "");
                 return;
             }
@@ -131,7 +131,7 @@ namespace MoonlitTails.Gameplay
 
         int PanelState()
         {
-            if (!glass) return System.HashCode.Combine(0, game.ServedCount);
+            if (!glass) return System.HashCode.Combine(0, game.ServedCount, game.Money);
             var s = glass.FinalStats;
             int flags = (glass.IsEmpty ? 1 : 0) | (glass.Cold ? 2 : 0) | ((int)glass.Method << 2);
             return System.HashCode.Combine(glass.GetInstanceID(), flags, glass.Garnish ? glass.Garnish.color : null,
