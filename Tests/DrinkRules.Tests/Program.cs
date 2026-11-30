@@ -215,10 +215,11 @@ static class Program
             layerReach[cap] = set;
         }
         var rng = new Random(1234);
+        var procSettings = new OrderGenerator.Settings { UseCatalog = false };
         bool allOk = true; int layeredCount = 0, coldCount = 0, colorCount = 0;
         for (int i = 0; i < 2000; i++)
         {
-            var o = OrderGenerator.Generate(rng, glasses, colors);
+            var o = OrderGenerator.Generate(rng, glasses, colors, procSettings);
             var g = glasses.First(x => x.Name == o.GlassVariant);
             int cap = Glass.Capacity(g.Length);
             var reach = o.Method == PrepMethod.Mixed ? mixReach[cap] : layerReach[cap];
@@ -229,11 +230,48 @@ static class Program
             if (o.Cold) coldCount++;
             if (o.Color != null) colorCount++;
         }
-        Check(allOk, "2000 generated orders are all makeable");
+        Check(allOk, "2000 procedural orders are all makeable");
         Check(layeredCount > 400 && layeredCount < 1200, $"layered share is sensible ({layeredCount}/2000)");
         Check(coldCount > 700 && colorCount > 700, "cold and garnish requests appear");
-        var sample = OrderGenerator.Generate(new Random(7), glasses, colors);
-        Console.WriteLine($"Sample order: {sample.Target} {sample.Method} in {sample.GlassVariant}, cold={sample.Cold}, color={sample.Color ?? "-"}; hint: {sample.Hint}");
+
+        // --- Recipe catalogue (4 character signatures + 95 worksheet drinks)
+        var allGlasses = new[]
+        {
+            new GlassVariant("Shot", GlassLength.Short),
+            new GlassVariant("Rocks", GlassLength.Medium), new GlassVariant("Mug", GlassLength.Medium), new GlassVariant("Coupe", GlassLength.Medium),
+            new GlassVariant("Highball", GlassLength.Long), new GlassVariant("Martini", GlassLength.Long), new GlassVariant("Wine", GlassLength.Long),
+        };
+        var allColors = new[] { "Blueberry", "Cherry", "Lemon", "Lime", "Mint", "Orange" };
+        Eq(99, Recipes.All.Count, "catalogue has 99 named drinks (4 signatures + 95 daily recipes)");
+        Eq(Recipes.All.Count, Recipes.All.Select(x => x.Name).Distinct().Count(), "every catalogue recipe has a unique name");
+        Eq(99, Recipes.Matching(allGlasses, allColors).Count, "every catalogue recipe matches the bar's glasses and garnishes");
+        bool catalogOk = true;
+        foreach (var rec in Recipes.All)
+        {
+            var g = allGlasses.First(x => x.Name == rec.GlassVariant);
+            var built = rec.Components.Select(comp => Make(rec.Name, comp.ToArray())).ToArray();
+            Taste made;
+            if (rec.Method == PrepMethod.Layered)
+            {
+                var lr = Layering.Resolve(built, g.Length);
+                if (!lr.Ok) { catalogOk = false; Console.WriteLine($"  layered fail: {rec.Name} ({lr.Status})"); break; }
+                made = lr.Stats;
+            }
+            else
+            {
+                if (!Glass.Fits(built[0].Units, g.Length)) { catalogOk = false; Console.WriteLine($"  mixed overfit: {rec.Name}"); break; }
+                made = built[0].Stats;
+            }
+            var served = new ServedDrink { Stats = made, Method = rec.Method, GlassVariant = rec.GlassVariant, Cold = rec.Cold, Color = rec.Color };
+            if (Finishing.Penalties(rec.ToOrder(), served) != 0)
+            {
+                catalogOk = false; Console.WriteLine($"  penalty mismatch on {rec.Name}: made {made}, order {rec.Stats}"); break;
+            }
+        }
+        Check(catalogOk, "all 99 catalogue recipes can be made cleanly with 0 penalties");
+        var catOrder = OrderGenerator.Generate(new Random(7), allGlasses, allColors);
+        Check(!string.IsNullOrEmpty(catOrder.Name) && Recipes.All.Any(x => x.Name == catOrder.Name), "default OrderGenerator picks named catalogue recipes");
+        Console.WriteLine($"Sample order: {catOrder.Name} {catOrder.Target} {catOrder.Method} in {catOrder.GlassVariant}, cold={catOrder.Cold}, color={catOrder.Color ?? "-"}; hint: {catOrder.Hint}");
 
         // --- Report on how reachable layering is at the current threshold
         var drinks = Bases.SelectMany(x => Modifiers.Select(y => Drink(x, y))).ToList();

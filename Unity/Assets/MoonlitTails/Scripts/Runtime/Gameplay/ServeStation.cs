@@ -63,6 +63,9 @@ namespace MoonlitTails.Gameplay
         bool bellHooked;
         int shownState = int.MinValue;   // what the panel shows, as a hash: it's redrawn only when this changes
         float serveCooldownUntil;
+        string lastResult;
+        bool lastResultOk;
+        float lastResultUntil;
 
         const RigidbodyConstraints Pinned =
             RigidbodyConstraints.FreezePositionX | RigidbodyConstraints.FreezePositionZ | RigidbodyConstraints.FreezeRotation;
@@ -112,30 +115,58 @@ namespace MoonlitTails.Gameplay
         // ------------------------------------------------------------------ the panel
         void Update()
         {
+            if (lastResult != null && Time.time >= lastResultUntil) lastResult = null;
             glass = FindGlass();
             int state = PanelState();
             if (state == shownState) return;
             shownState = state;
+            string wallet = $"<color=#FFD966>Coins: {game.Money}</color>  <size=75%>Served: {game.ServedCount}</size>";
             if (!glass)
             {
-                title.text = "<b>Serve here</b>";
-                info.text = $"Put a glass on the coaster\n<size=80%>Served tonight: {game.ServedCount} · Coins: {game.Money}</size>";
+                title.text = $"<b>Serve here</b>  ·  {wallet}";
+                if (lastResult != null)
+                {
+                    string hex = lastResultOk ? "#8CF299" : "#FF8C80";
+                    info.text = $"<color={hex}><b>{lastResult}</b></color>";
+                }
+                else
+                {
+                    var cur = game.CurrentOrder;
+                    string orderHint = cur != null && !string.IsNullOrEmpty(cur.Name)
+                        ? $"Order: <color=#FFE699><b>{cur.Name}</b></color> ({cur.Tip} coins)"
+                        : "Put a glass on the coaster";
+                    info.text = $"{orderHint}\n<size=80%>Check the Drink Catalogue on your left for recipes</size>";
+                }
                 bars.Show(Taste.Zero, "");
                 return;
             }
-            title.text = $"<b>{glass.variant}</b> <size=70%>{(glass.IsEmpty ? "empty" : glass.Method.ToString())}</size>";
+            title.text = $"<b>{glass.variant}</b> <size=70%>{(glass.IsEmpty ? "empty" : glass.Method.ToString())}</size>  ·  {wallet}";
             string extras = (glass.Cold ? "Cold" : "not cold") + " · " + (glass.Garnish ? glass.Garnish.color + " garnish" : "no garnish");
-            info.text = $"{extras}\n<size=80%>Adjustment points left: {glass.AdjustmentLeft} · then ring the bell</size>";
+            if (lastResult != null && !lastResultOk)
+                info.text = $"<color=#FF8C80><b>{lastResult}</b></color>";
+            else
+                info.text = $"{extras}\n<size=80%>Adjustment left: {glass.AdjustmentLeft} · ring the bell or press Serve</size>";
             bars.Show(glass.FinalStats, "");
         }
 
         int PanelState()
         {
-            if (!glass) return System.HashCode.Combine(0, game.ServedCount, game.Money);
+            var cur = game.CurrentOrder;
+            string curName = cur != null ? cur.Name : null;
+            if (!glass) return System.HashCode.Combine(0, game.ServedCount, game.Money, lastResult, lastResultOk, curName);
             var s = glass.FinalStats;
             int flags = (glass.IsEmpty ? 1 : 0) | (glass.Cold ? 2 : 0) | ((int)glass.Method << 2);
-            return System.HashCode.Combine(glass.GetInstanceID(), flags, glass.Garnish ? glass.Garnish.color : null,
-                                           s.Bitter, s.Sweet, s.Sour, glass.AdjustmentLeft);
+            var h = new System.HashCode();
+            h.Add(glass.GetInstanceID());
+            h.Add(flags);
+            h.Add(glass.Garnish ? glass.Garnish.color : null);
+            h.Add(s.Bitter);
+            h.Add(s.Sweet);
+            h.Add(s.Sour);
+            h.Add(glass.AdjustmentLeft);
+            h.Add(game.Money);
+            h.Add(lastResult);
+            return h.ToHashCode();
         }
 
         DrinkContainer FindGlass()
@@ -176,6 +207,10 @@ namespace MoonlitTails.Gameplay
                 return;
             }
             bool ok = game.TryServe(glass.ToServed(), out string summary);
+            lastResult = summary;
+            lastResultOk = ok;
+            lastResultUntil = Time.time + 7f;
+            shownState = int.MinValue;
             glass.Label.Flash(summary, ok ? GameVisuals.Good : GameVisuals.Bad);
             if (ok) glass.ServedAndReturned();
         }

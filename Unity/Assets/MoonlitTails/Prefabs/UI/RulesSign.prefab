@@ -320,11 +320,12 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "<b>HOW TO MAKE A DRINK</b>\n1. Read a ticket\n2. Pour into <b>Stir Cup</b>
-    or <b>Shake Mixer</b>\n3. Same density: <b>stir</b>. Different: <b>shake</b>\n4.
-    <b>Mixed</b>: Shake Mixer into the glass\n    <b>Layered</b>: Stir Cup, one tip
-    per layer\n5. Ice: Cold. Fruit on the rim: colour\n6. Glass on the coaster, ring
-    the bell\n<color=#ff7a7a>Red button: everything back in place</color>"
+  m_text: "<b>HOW TO MAKE A DRINK</b>\n1. Read a ticket (check the <b>Drink Catalogue</b>
+    on your left)\n2. Pour into <b>Stir Cup</b> or <b>Shake Mixer</b>\n3. Same density:
+    <b>stir</b>. Different: <b>shake</b>\n4. <b>Mixed</b>: Shake Mixer into glass\n   
+    <b>Layered</b>: Stir Cup (unique layers add up)\n5. Ice: Cold. Fruit on rim:
+    garnish\n6. Glass on coaster, adjust (+/\u2212), ring bell\n    0\u20132 penalties
+    pay coins \xB7 3+ refused\n<color=#ff7a7a>Red button: everything back in place</color>"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}

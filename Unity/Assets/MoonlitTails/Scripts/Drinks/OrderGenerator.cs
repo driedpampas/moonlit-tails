@@ -20,13 +20,15 @@ namespace MoonlitTails.Drinks
     {
         public sealed class Settings
         {
-            /// <summary>Chance an order is layered instead of mixed.</summary>
+            /// <summary>When true, pick named recipes from <see cref="Recipes.All"/> matching the bar's glasses and garnishes.</summary>
+            public bool UseCatalog = true;
+            /// <summary>Chance an order is layered instead of mixed (procedural fallback).</summary>
             public double LayeredChance = 0.4;
-            /// <summary>Chance the target is nudged so the end-of-drink stat adjustment is needed.</summary>
+            /// <summary>Chance the target is nudged so the end-of-drink stat adjustment is needed (procedural fallback).</summary>
             public double NeedsAdjustmentChance = 0.3;
             public double ColdChance = 0.5;
             public double GarnishChance = 0.5;
-            /// <summary>Most modifiers in a mixed order.</summary>
+            /// <summary>Most modifiers in a mixed order (procedural fallback).</summary>
             public int MaxMixModifiers = 2;
         }
 
@@ -42,6 +44,16 @@ namespace MoonlitTails.Drinks
             result = null;
             s = s ?? new Settings();
             if (glasses == null || glasses.Count == 0) return false;
+
+            if (s.UseCatalog)
+            {
+                var catalog = Recipes.Matching(glasses, garnishColors);
+                if (catalog.Count > 0)
+                {
+                    result = catalog[rng.Next(catalog.Count)].ToOrder();
+                    return true;
+                }
+            }
 
             var order = rng.NextDouble() < s.LayeredChance ? MakeLayered(rng, glasses) : null;
             if (order == null) order = MakeMixed(rng, glasses, s);

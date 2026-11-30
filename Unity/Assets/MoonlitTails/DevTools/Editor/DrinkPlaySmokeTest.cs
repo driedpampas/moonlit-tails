@@ -267,6 +267,25 @@ namespace MoonlitTails.EditorTools
                     first = game.Current;
                     Expect(first >= 0 && game.Phase == DrinkGame.Visit.AtBar && game.Seats[first].Order != null, "a customer walked in and ordered");
                     Expect(game.Seats.Count(c => c.Body.gameObject.activeSelf) == 1, "only the customer in the bar is switched on");
+                    var ord = game.Seats[first].Order;
+                    Expect(!string.IsNullOrEmpty(ord.Name) && Recipes.All.Any(r => r.Name == ord.Name), "the customer ordered a named drink from the catalogue");
+                    var cat = UnityEngine.Object.FindFirstObjectByType<DrinkCatalogue>();
+                    Expect(cat != null, "the Drink Catalogue board is in the scene");
+                    if (cat != null)
+                    {
+                        Expect(Press(cat.OrderButtonObject), "the catalogue Order button is a poke button");
+                        Expect(cat.BodyText.Contains(ord.Name), "pressing Order jumps the catalogue straight to the ordered drink");
+                    }
+                }),
+                (0.35f, "catalogue flip", () =>
+                {
+                    var cat = UnityEngine.Object.FindFirstObjectByType<DrinkCatalogue>();
+                    if (cat != null)
+                    {
+                        string beforeSec = cat.CurrentSectionName;
+                        Expect(Press(cat.SectionButtonObject), "the catalogue Section button is a poke button");
+                        Expect(cat.CurrentSectionName != beforeSec, "pressing Section switches catalogue tabs");
+                    }
                 }),
                 (0.2f, "serve", () =>
                 {
