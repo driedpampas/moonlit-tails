@@ -63,6 +63,21 @@ AI was used for:
 - the PC VR fixes
 - the automated tests, the builds and the docs
 
+## Milestone 4 (Nov 24 - Nov 30, 2026)
+
+Currently the changes are on [penalty-pay](https://github.com/driedpampas/moonlit-tails/tree/penalty-pay) branch
+
+- Drinks no longer need to match an order exactly.
+- Each stat point off adds 1 penalty, plus penalties for the wrong method, glass, cold setting or garnish.
+- Added penalty and payment rules, including rounding and refusal cases.
+- Customers pay a random tip based on penalties: 0 mistakes: full tip | 1 mistake: 75% | 2 mistakes: 25%
+- More than 2 mistakes will result in the return of the order to be remade
+- The serve panel now shows coins earned that night.
+- Tips range from 8–15 coins and are configurable in the Unity Inspector.
+- Layered drink stats now use the sum of each unique drink in the glass instead of averaging and multiplying.
+- The same drink repeated in multiple layers is only counted once.
+- Layered orders can now combine up to three different drinks.
+
 ## What's here
 | Folder | What |
 |---|---|
