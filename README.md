@@ -71,7 +71,7 @@ AI was used for:
 - Serve Panel UI overhaul: added a framed slate backdrop, always-visible Coins counter, and clear payout/penalty feedback on both the Serve Panel and customer speech bubbles
 - Additive layered scoring: layered drinks now sum the stats of each distinct drink in the glass once instead of taking the average × 1.5, so repeating the same drink adds nothing
 - Layered orders can now ask for up to three different drinks, and taste bars scale to ±12 to fit the higher stats
-- Updated drink docs, Ember's Spirit Order stats, unit tests (317/317), and the headless Play Smoke Test (70/70)
+- Updated drink, menu, and lab setup docs, Ember's Spirit Order stats, unit tests (317/317), and the headless Play Smoke Test (70/70)
 
 AI was used for:
 - implementing the recipe catalogue, VR paged board, penalty/pay system, and additive layering rules

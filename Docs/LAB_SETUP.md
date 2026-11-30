@@ -4,11 +4,9 @@ Scene: `Assets/MoonlitTails/Scenes/MoonlitBar_VR.unity`
 
 The scene contains:
 - **The bar.** `Environment/Bar/MoonlitBar.prefab`, built from one prefab per piece. The Blender source is in `Art/Bar/`. See [BAR_PIECES.md](BAR_PIECES.md).
-- **Three placeholder customers** (the real characters are in [MENU_AND_CHARACTERS.md](MENU_AND_CHARACTERS.md#characters)):
-  - Kintsu stands at the ordering spot in front of you.
-  - Character03 sits on the right-hand bar stool.
-  - Character02 sits at the left table in the lounge.
-- **A hand-tracking rig.** You can pick up every glass, bottle, tool and garnish, put them down, and throw them.
+- **Five placeholder customers** (the real characters are in [MENU_AND_CHARACTERS.md](MENU_AND_CHARACTERS.md#characters)): Kintsu, Fox (`Character03`), Guest (`Character02`), Skunk (`Character04`), and Wolf (`Character05`). They walk in one at a time in random order.
+- **In-world VR panels.** The framed **Serve Panel** on the front-right counter (taste bars, +/− adjustments, Serve, always-visible Coins, and serve/penalty feedback) and the paged **Drink Catalogue** on the front-left counter (all 99 recipes + ingredient stats).
+- **A hand-tracking and controller rig.** You can pick up every glass, bottle, tool and garnish, put them down, and throw them.
 
 ## Running it on the Quest 2 (Link, recommended for the lab)
 
@@ -82,8 +80,12 @@ Or without opening the build window: **Tools > Moonlit Tails > Automation > Buil
 Unity -batchmode -quit -projectPath Unity -executeMethod MoonlitTails.EditorTools.AndroidBuild.Build
 ```
 
-On the Quest itself, keep an eye on performance:
-- **Lights:** the bar uses about 20 realtime lights. Baking the lighting is the next step for a standalone build.
+To build a standalone **Windows 64-bit PCVR** zip from Linux (with *Windows Build Support (Mono)* installed):
+```
+Unity -batchmode -nographics -quit -projectPath Unity -buildTarget Win64 -buildWindows64Player Unity/Captures/Build/Windows/MoonlitTails.exe
+```
+
+On the Quest itself, lighting is baked and only one customer is drawn at a time; see [PERFORMANCE.md](PERFORMANCE.md) for the Quest 2 tuning notes.
 
 ## What the desk check showed (no headset)
 
