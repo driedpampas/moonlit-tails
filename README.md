@@ -63,20 +63,19 @@ AI was used for:
 - the PC VR fixes
 - the automated tests, the builds and the docs
 
-## Milestone 4 (Nov 24 - Nov 30, 2026)
+## Milestone 4 (Nov 24 – Nov 30, 2026)
 
-Currently the changes are on [penalty-pay](https://github.com/driedpampas/moonlit-tails/tree/penalty-pay) branch
+Currently the changes are on the [penalty-pay](https://github.com/driedpampas/moonlit-tails/tree/penalty-pay) branch.
 
-- Drinks no longer need to match an order exactly.
-- Each stat point off adds 1 penalty, plus penalties for the wrong method, glass, cold setting or garnish.
-- Added penalty and payment rules, including rounding and refusal cases.
-- Customers pay a random tip based on penalties: 0 mistakes: full tip | 1 mistake: 75% | 2 mistakes: 25%
-- More than 2 mistakes will result in the return of the order to be remade
-- The serve panel now shows coins earned that night.
-- Tips range from 8–15 coins and are configurable in the Unity Inspector.
-- Layered drink stats now use the sum of each unique drink in the glass instead of averaging and multiplying.
-- The same drink repeated in multiple layers is only counted once.
-- Layered orders can now combine up to three different drinks.
+- Penalty-based serving: drinks no longer need to match an order exactly. Every point a taste stat is off costs 1 penalty, plus 1 each for the wrong method (mixed or layered), wrong glass, missing Cold, or wrong garnish; unrequested extras cost nothing
+- Customer pay and tips: each order rolls a random tip (8–15 coins, configurable with the payout percentages in the Inspector). 0 penalties pay 100%, 1 pays 75%, and 2 pay 25% (rounded to the nearest coin); at 3 or more the customer refuses the drink and keeps waiting. The serve panel shows coins earned tonight
+- Additive layered scoring: layered drinks now sum the stats of each distinct drink in the glass once instead of taking the average × 1.5, so repeating the same drink adds nothing
+- Layered orders can now ask for up to three different drinks, and taste bars scale to ±12 to fit the higher stats
+- Updated drink docs, Ember's Spirit Order stats, unit tests, and the headless Play Smoke Test
+
+AI was used for:
+- implementing the penalty, pay, and additive layering rules
+- code review, automated tests, and updating the docs
 
 ## What's here
 | Folder | What |
