@@ -15,7 +15,7 @@ namespace MoonlitTails.Gameplay
     /// they leave the bar.
     ///
     /// Customers come one at a time, in a random order: one walks in from the door to the bar, orders, and waits until they get a drink
-    /// that matches. Then they tell the next line of their story, walk out, and the next customer comes in.
+    /// they'll take. Then they pay, tell the next line of their story, walk out, and the next customer comes in.
     /// Only the customer in the bar is switched on, so the others cost nothing to draw or animate.
     ///
     /// It lives on the "Drink Game" object in the scene; the customers, their tickets, the serve panel and the reset
@@ -293,9 +293,9 @@ namespace MoonlitTails.Gameplay
         }
 
         /// <summary>
-        /// Hands a drink over to the open order it matches best (fewest penalty points) and says how it went. With
-        /// fewer than <see cref="PayRules.refuseAt"/> penalties the customer takes it and pays, less for each penalty;
-        /// otherwise they refuse it and keep waiting.
+        /// Hands a drink over to the open order it matches best (fewest penalty points) and says how it went. When
+        /// <see cref="PayRules.Accepts"/> allows the penalty count, the customer takes it and pays (less for each
+        /// penalty); otherwise they refuse it and keep waiting.
         /// </summary>
         public bool TryServe(ServedDrink drink, out string summary)
         {
@@ -319,7 +319,8 @@ namespace MoonlitTails.Gameplay
                 Money += coins;
                 var story = c.Profile.story;
                 string line = c.StoryIndex < story.Length ? story[c.StoryIndex++] : c.Profile.storyDone;
-                Say(best, Pick(c.Profile.thanks) + what + "\n<size=85%>" + line + "</size>", GameVisuals.Good, 10f);
+                string reaction = penalties == 0 ? Pick(c.Profile.thanks) : "Close enough — I'll take it.";
+                Say(best, reaction + what + "\n<size=85%>" + line + "</size>", GameVisuals.Good, 10f);
                 c.Order = null;
                 if (best == Current && Phase == Visit.AtBar) { Phase = Visit.Served; phaseUntil = Time.time + leaveDelay; }
                 ShowTicket(best);

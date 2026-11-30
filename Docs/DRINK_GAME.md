@@ -66,6 +66,7 @@ Each character's usual drink is made with these rules: see [Their drinks](MENU_A
 | Pour | 1 unit. Mixing adds up the units of both parts. |
 | Self-mixing | The same ingredient can't be mixed with itself. |
 | Stir or shake | Equal densities need a stir. Different densities need a shake. The wrong one does nothing. Adding the base drink at the end follows the same rule, so it isn't always shaken. |
+| Vessels | The Shake Mixer pours a mixed drink; the Stir Cup pours layers. |
 | Layers | Only prepared drinks (a base plus at least one modifier) can be layered. The same drink poured on itself makes that layer thicker. |
 | Layer collapse | Touching layers of *different* drinks collapse if their densities are equal, or if they share fewer than **2** positive points. Only those two layers add nothing. Switched off for now (`Layering.CollapseEnabled`). |
 | Layered score | The **sum** of every different drink in the glass, each counted once (29 Nov 2026; it used to be the average × 1.5). A layer of 2 Sweet under a layer of 4 Sweet is 6 Sweet. Pouring a drink that's already in the glass again, anywhere, adds nothing: two layers of the same 2 Sweet drink stay 2. So layered orders ask for bigger stats. |
@@ -87,9 +88,6 @@ The team's rules (29 Nov 2026). For example, an order for 1 / 2 / 0, Cold, Lime 
 | 1 / 3 / 0, not Cold, no garnish | 3 | Refuses it, keeps waiting |
 
 The +/− adjustment panel stays, so you can still fix a stat before serving. The tip range (8 to 15) is a placeholder: change it, and the percentages, on the `Drink Game` object under **Money**. The list of percentages also sets when a customer refuses: one penalty more than the list covers. The rules are `Finishing.Penalties` and `PayRules` in `Scripts/Drinks/Finishing.cs`.
-
-Two choices aren't in the guide yet. Check them with the designers:
-- The Shake Mixer always gives a mixed drink, and the Stir Cup always gives layers.
 
 ## Where things live
 

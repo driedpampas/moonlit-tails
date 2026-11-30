@@ -61,8 +61,6 @@ static class Program
         Eq(2, Taste.SharedPositive(new Taste(-2, 3, 1), new Taste(3, 1, 1)), "guide example: old failed layer shares 2");
         Eq(0, Taste.SharedPositive(new Taste(-1, 0, 0), new Taste(-1, 0, 0)), "negatives share nothing");
 
-        // --- Rounding
-
         // --- Mixing
         var tonic = L(TonicWater); var syrup = L(Syrup); var peel = L(OrangePeel);
         Eq(MixMethod.Stir, Mixing.RequiredMethod(tonic, syrup), "equal base values need a stir");
@@ -103,32 +101,40 @@ static class Program
         var r4b = Layering.Resolve(new[] { Drink(Whiskey, SourMix), bourbonCola }, GlassLength.Short);
         Eq(new Taste(1, 2, 3), r4b.Stats, "negative stats add up too: (0,-1,3) + (1,3,0)");
 
-        // Only the two layers that fail collapse. A,B collapse (same base value); B,C would hold but B already collapsed.
+        // Only the two layers that fail collapse when CollapseEnabled is true. A,B collapse (same base value); B,C would hold but B already collapsed.
         var a = Drink(Whiskey, TonicWater);    // (2,0,0)
         var b = Drink(Bourbon, Syrup);         // (0,2,0)
         var c = Drink(Bourbon, Cola);          // (1,3,0)
-        var r5 = Layering.Resolve(new[] { a, b, c }, GlassLength.Short);
-        Check(r5.Ok && r5.Collapsed[0] && r5.Collapsed[1] && !r5.Collapsed[2], "only the failing pair collapses");
-        Eq(new Taste(1, 3, 0), r5.Stats, "collapsed layers add nothing");
-        // A,B,C where only the middle pair fails: the third layer collapses along with the second, the first survives
-        var r6 = Layering.Resolve(new[] { c, bourbonCola /*same drink, merges*/, whiskeyCola }, GlassLength.Short);
-        Check(r6.Ok && !r6.Collapsed.Any(x => x), "same drink touching itself merges and does not collapse");
-        // same drink again later on top of another layer is a separate layer and is checked against both neighbours
-        var r7 = Layering.Resolve(new[] { bourbonCola, whiskeyCola, bourbonCola }, GlassLength.Short);
-        Check(r7.Ok && !r7.Collapsed.Any(x => x), "A,B,A holds when each touching pair holds");
+        var r5Off = Layering.Resolve(new[] { a, b, c }, GlassLength.Short);
+        Check(r5Off.Ok && !r5Off.Collapsed.Any(x => x) && r5Off.Stats == new Taste(3, 5, 0), "with collapse off, all distinct layers add up");
+        bool prevCollapse = Layering.CollapseEnabled;
+        Layering.CollapseEnabled = true;
+        try
+        {
+            var r5 = Layering.Resolve(new[] { a, b, c }, GlassLength.Short);
+            Check(r5.Ok && r5.Collapsed[0] && r5.Collapsed[1] && !r5.Collapsed[2], "only the failing pair collapses");
+            Eq(new Taste(1, 3, 0), r5.Stats, "collapsed layers add nothing");
+            // A,B,C where only the middle pair fails: the third layer collapses along with the second, the first survives
+            var r6 = Layering.Resolve(new[] { c, bourbonCola /*same drink, merges*/, whiskeyCola }, GlassLength.Short);
+            Check(r6.Ok && !r6.Collapsed.Any(x => x), "same drink touching itself merges and does not collapse");
+            // same drink again later on top of another layer is a separate layer and is checked against both neighbours
+            var r7 = Layering.Resolve(new[] { bourbonCola, whiskeyCola, bourbonCola }, GlassLength.Short);
+            Check(r7.Ok && !r7.Collapsed.Any(x => x), "A,B,A holds when each touching pair holds");
 
-        Eq(LayerStatus.OverCapacity, Layering.Resolve(new[] { a, c, a, c }, GlassLength.Short).Status, "short glass holds 3 pours");
-        Check(Layering.Resolve(new[] { bourbonCola, whiskeyCola, bourbonCola, whiskeyCola }, GlassLength.Medium).Ok, "medium glass holds 4 pours");
-        Eq(LayerStatus.NotPrepared, Layering.Resolve(new[] { L(Cola) }, GlassLength.Long).Status, "raw ingredients can't be layered");
-        Eq(LayerStatus.NotPrepared, Layering.Resolve(new[] { bourbonCola, L(Whiskey) }, GlassLength.Long).Status, "a bare base can't be layered");
-        Eq(LayerStatus.Empty, Layering.Resolve(new Liquid[0], GlassLength.Long).Status, "empty glass");
+            Eq(LayerStatus.OverCapacity, Layering.Resolve(new[] { a, c, a, c }, GlassLength.Short).Status, "short glass holds 3 pours");
+            Check(Layering.Resolve(new[] { bourbonCola, whiskeyCola, bourbonCola, whiskeyCola }, GlassLength.Medium).Ok, "medium glass holds 4 pours");
+            Eq(LayerStatus.NotPrepared, Layering.Resolve(new[] { L(Cola) }, GlassLength.Long).Status, "raw ingredients can't be layered");
+            Eq(LayerStatus.NotPrepared, Layering.Resolve(new[] { bourbonCola, L(Whiskey) }, GlassLength.Long).Status, "a bare base can't be layered");
+            Eq(LayerStatus.Empty, Layering.Resolve(new Liquid[0], GlassLength.Long).Status, "empty glass");
 
-        // Different recipes with the same stats are different drinks, so they collapse when touching.
-        var d1 = Drink(Whiskey, Syrup);            // (1,1,0)
-        var d2 = Drink(Bourbon, TonicWater);       // (1,1,0)
-        Eq(d1.Stats, d2.Stats, "two recipes, same stats");
-        var r8 = Layering.Resolve(new[] { d1, d2 }, GlassLength.Short);
-        Check(r8.Ok && r8.Collapsed[0] && r8.Collapsed[1] && r8.Stats == Taste.Zero, "different recipes with equal stats collapse");
+            // Different recipes with the same stats are different drinks, so they collapse when touching.
+            var d1 = Drink(Whiskey, Syrup);            // (1,1,0)
+            var d2 = Drink(Bourbon, TonicWater);       // (1,1,0)
+            Eq(d1.Stats, d2.Stats, "two recipes, same stats");
+            var r8 = Layering.Resolve(new[] { d1, d2 }, GlassLength.Short);
+            Check(r8.Ok && r8.Collapsed[0] && r8.Collapsed[1] && r8.Stats == Taste.Zero, "different recipes with equal stats collapse");
+        }
+        finally { Layering.CollapseEnabled = prevCollapse; }
 
         // --- Glass
         Eq(3, Glass.Capacity(GlassLength.Short), "short = 3");
@@ -173,6 +179,7 @@ static class Program
         Eq(8, payRules.Pay(10, 1), "75% of 10 = 7.5 rounds to 8");
         Check(payRules.Accepts(2) && !payRules.Accepts(3), "3 penalties and the customer refuses it");
         Eq(0, payRules.Pay(12, 3), "a refused drink pays nothing");
+        Check(!new PayRules { payPercent = null }.Accepts(0), "null payPercent refuses safely");
         var tipRng = new Random(5);
         Check(Enumerable.Range(0, 500).Select(_ => payRules.RollTip(tipRng)).All(t => t >= payRules.minTip && t <= payRules.maxTip), "tips are random between min and max");
 

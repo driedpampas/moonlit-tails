@@ -16,7 +16,7 @@ namespace MoonlitTails.Drinks
     public readonly struct LayerResult
     {
         public readonly LayerStatus Status;
-        /// <summary>Final stats, rounded up (ceil). Zero unless Status is Ok.</summary>
+        /// <summary>Final stats (sum of each distinct uncollapsed drink). Zero unless Status is Ok.</summary>
         public readonly Taste Stats;
         /// <summary>For each pour, true if its layer collapsed (its stats counted as 0).</summary>
         public readonly IReadOnlyList<bool> Collapsed;

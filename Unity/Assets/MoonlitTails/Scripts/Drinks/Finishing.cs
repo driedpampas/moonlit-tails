@@ -47,7 +47,7 @@ namespace MoonlitTails.Drinks
         public int[] payPercent = { 100, 75, 25 };
 
         public int RollTip(Random rng) => rng.Next(minTip, Math.Max(minTip, maxTip) + 1);
-        public bool Accepts(int penalties) => penalties >= 0 && penalties < payPercent.Length;
+        public bool Accepts(int penalties) => payPercent != null && penalties >= 0 && penalties < payPercent.Length;
         /// <summary>Coins for a drink with this tip and this many penalties (0 if it's refused), rounded to the nearest coin.</summary>
         public int Pay(int tip, int penalties)
             => Accepts(penalties) ? (int)Math.Round(tip * payPercent[penalties] / 100.0, MidpointRounding.AwayFromZero) : 0;

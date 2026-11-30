@@ -173,7 +173,7 @@ namespace MoonlitTails.Gameplay
     [Serializable]
     public class StatBarsView
     {
-        public const int Range = 8;   // a bar is full at +/- this many points
+        public const int Range = 12;   // a bar is full at +/- this many points
 
         public GameObject root;
         public float width = 0.12f;

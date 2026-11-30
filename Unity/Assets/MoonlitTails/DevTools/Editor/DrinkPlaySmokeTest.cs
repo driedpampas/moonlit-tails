@@ -341,7 +341,15 @@ namespace MoonlitTails.EditorTools
                     Expect(game.Phase == DrinkGame.Visit.AtBar && game.Seats[game.Current].Order != null, "the customer stays and still wants their drink");
                 }),
                 (0.1f, "dump", () => TipOverNothing(rocks, serve + Vector3.up * 0.6f + right * 2f)),
-                (1.6f, "check dump", () => Expect(rocks.IsEmpty, "tipping a glass out over nothing empties it")),
+                (1.6f, "check dump", () =>
+                {
+                    Expect(rocks.IsEmpty, "tipping a glass out over nothing empties it");
+                    int before = game.ServedCount, coins = game.Money;
+                    game.SetOrder(game.Current, new DrinkOrder { Target = new Taste(2, 2, 1), Method = PrepMethod.Layered, GlassVariant = "Rocks", Tip = 12, Hint = "test" });
+                    bool accepted = game.TryServe(new ServedDrink { Stats = new Taste(2, 1, 1), Method = PrepMethod.Layered, GlassVariant = "Rocks" }, out _);
+                    Expect(accepted && game.ServedCount == before + 1, "a drink with 1 penalty is accepted");
+                    Expect(game.Money == coins + 9, "1 penalty pays 75% of the tip");
+                }),
                 (0.1f, "raw into glass", () => { Place(rocks, work - right * 2f); TipOver(tonic, rocks); }),
                 (0.9f, "check raw", () => Expect(rocks.IsEmpty, "raw ingredients can't go straight into a glass")),
                 (0.1f, "coaster snap", () =>
