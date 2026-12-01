@@ -4,8 +4,8 @@ Scene: `Assets/MoonlitTails/Scenes/MoonlitBar_VR.unity`
 
 The scene contains:
 - **The bar.** `Environment/Bar/MoonlitBar.prefab`, built from one prefab per piece. The Blender source is in `Art/Bar/`. See [BAR_PIECES.md](BAR_PIECES.md).
-- **Five placeholder customers** (the real characters are in [MENU_AND_CHARACTERS.md](MENU_AND_CHARACTERS.md#characters)): Kintsu, Fox (`Character03`), Guest (`Character02`), Skunk (`Character04`), and Wolf (`Character05`). They walk in one at a time in random order.
-- **In-world VR panels.** The framed **Serve Panel** on the front-right counter (taste bars, +/− adjustments, Serve, always-visible Coins, and serve/penalty feedback) and the paged **Drink Catalogue** on the front-left counter (all 99 recipes + ingredient stats).
+- **Five placeholder customers** (the real characters are in [MENU_AND_CHARACTERS.md](MENU_AND_CHARACTERS.md#characters)): Kintsu, Fox (`Character03`), Guest (`Character02`), Skunk (`Character04`), and Wolf (`Character05`). They walk in one at a time in each day's order (Days 1–5, configured on `Drink Game`), ordering that day's catalogue drinks.
+- **In-world VR panels & stands.** The framed **Serve Panel** floating front-right above the garnish tray (taste bars, +/− adjustments, day/coin/served icons, and serve/penalty feedback; ring the bell to serve), four colour-coded staircase **Flavour Stands** on the right wing, and the paged **Drink Catalogue** behind you on the back counter under the How To Play sign (all 99 recipes + ingredient stats).
 - **A hand-tracking and controller rig.** You can pick up every glass, bottle, tool and garnish, put them down, and throw them.
 
 ## Running it on the Quest 2 (Link, recommended for the lab)

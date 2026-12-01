@@ -27,7 +27,7 @@ Nothing taller than the Stir Cup (22 cm) stands between you and the customer.
    - the glass;
    - Cold and a garnish colour, if wanted.
 
-   Need the steps for a named drink? Look at the **Drink Catalogue** board on the front-left counter and poke **Order** to jump straight to the active customer's recipe (or browse with **< Prev**, **Next >**, and **Section**).
+   Need the steps for a named drink? Turn around to the **Drink Catalogue** board on the back counter and poke **Order** to jump straight to the active customer's recipe (or browse with **< Prev**, **Next >**, and **Section**).
 2. **Pour ingredients.** Tip a bottle or carton over the **Stir Cup** (the blender jar) or the **Shake Mixer** (the shaker tin). One tip is 1 unit. Tilt it back up to pour again.
 3. **Mix.** With two things in, combine them:
    - if their densities are the same, **stir** by swirling the bar spoon inside;

@@ -271,6 +271,14 @@ static class Program
         Check(catalogOk, "all 99 catalogue recipes can be made cleanly with 0 penalties");
         var catOrder = OrderGenerator.Generate(new Random(7), allGlasses, allColors);
         Check(!string.IsNullOrEmpty(catOrder.Name) && Recipes.All.Any(x => x.Name == catOrder.Name), "default OrderGenerator picks named catalogue recipes");
+        var seenDay1 = new HashSet<string>();
+        bool day1AllOk = true;
+        for (int i = 0; i < 5; i++)
+        {
+            var dayOrder = OrderGenerator.Generate(new Random(10 + i), allGlasses, allColors, new OrderGenerator.Settings { Day = 1, Exclude = seenDay1 });
+            if (!Recipes.All.Any(x => x.Name == dayOrder.Name && x.Day == 1) || !seenDay1.Add(dayOrder.Name)) { day1AllOk = false; break; }
+        }
+        Check(day1AllOk && seenDay1.Count == 5, "Day 1 OrderGenerator picks 5 distinct Day 1 recipes when excluding already-ordered names");
         Console.WriteLine($"Sample order: {catOrder.Name} {catOrder.Target} {catOrder.Method} in {catOrder.GlassVariant}, cold={catOrder.Cold}, color={catOrder.Color ?? "-"}; hint: {catOrder.Hint}");
 
         // --- Report on how reachable layering is at the current threshold

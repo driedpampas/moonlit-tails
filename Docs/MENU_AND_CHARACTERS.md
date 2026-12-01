@@ -36,7 +36,7 @@ A recipe starts as a base plus one modifier: 3 × 12 = 36 recipes. Stir when bot
 - **layered** from the Stir Cup, scoring the sum of every different drink in the glass (each counted once), with 2 adjustment points at the end;
 - extended with more modifiers, as long as it fits the glass.
 
-The full named recipe catalogue lives in `Scripts/Drinks/Recipes.cs` (**99 drinks**: the 4 character signatures below plus 95 daily recipes grouped by Days 1–5) and can be browsed in-game on the paged **Drink Catalogue** board at the front-left counter. Customer orders pick from this catalogue, so every order has a name and a verified recipe.
+The full named recipe catalogue lives in `Scripts/Drinks/Recipes.cs` (**99 drinks**: the 4 character signatures below plus 95 daily recipes grouped by Days 1–5) and can be browsed in-game on the paged **Drink Catalogue** board behind you on the back counter under the How To Play sign. Customer orders pick from that day's catalogue recipes, so every order has a name and a verified recipe.
 
 ### Whiskey
 
@@ -113,11 +113,11 @@ Each quest is answered with the next drink you serve after the question. Its hig
 
 ### In the game right now
 
-The scene has five **placeholder** customers, with made-up lines in their profile assets (`Assets/MoonlitTails/Data/Customers`): Kintsu, "Fox" (model `Character03`), "Guest" (model `Character02`), "Skunk" (model `Character04`) and "Wolf" (model `Character05`). They come in one at a time, in a random order. They'll be replaced by the characters above. Until then:
+The scene has five **placeholder** customers, with made-up lines in their profile assets (`Assets/MoonlitTails/Data/Customers`): Kintsu, "Fox" (model `Character03`), "Guest" (model `Character02`), "Skunk" (model `Character04`) and "Wolf" (model `Character05`). They come in one at a time in each day's configured order (Days 1–5 on `Drink Game`). They'll be replaced by the characters above. Until then:
 
 - Which 3D model belongs to which character isn't decided yet.
-- Customers order random named drinks from the 99-drink catalogue (including the 4 character signatures and 95 daily recipes), not yet tied to a specific character or scripted day.
-- Day progression, save/load, scripted character dialogue, gifts/quests, audio, and a debug day-select menu aren't built yet: an accepted drink pays coins and plays the customer's next placeholder story line.
+- Each day all five customers visit once and order one of that day's named drinks from the 99-drink catalogue (no drink twice in a day, with a day-summary card between days), though drinks and placeholder dialogue aren't tied to the four character sheets above yet.
+- Save/load, scripted character dialogue, gifts/quests, audio, and a debug day-select menu aren't built yet: an accepted drink pays coins and plays the customer's next placeholder story line.
 
 ## Their drinks
 
