@@ -14,7 +14,7 @@ The front counter is laid out in the order you work, left to right, so your hand
 - **mixing** in the middle, on the bar mat: the Stir Cup on its left; the Shake Mixer on its right, with its cap standing in front of it; the bar spoon along the front edge;
 - **garnish** on the front right: the garnish tray;
 - **serve** further forward, in front of the customer: the coaster and the bell;
-- the **Serve Panel** (taste readout and the + / − adjustment) in the near-right corner, angled at you;
+- the **Serve Panel** (taste readout and the + / − adjustment) just below the counter's edge on your right, tilted up at you, so it never hides anything on the counter;
 - on your left: the glasses, one of each kind (the spare copies are on the old stand at the far left);
 - on your right: the ingredients on four **staircase stands**. Turn to face them and, left to right: the **Base** stand (Whiskey, Bourbon, Tequila), then **Bitter**, **Sweet** and **Sour**, each named on its front step with a coloured edge on every step. On each stand the drinks go in the crafting guide's order (see [Ingredients](MENU_AND_CHARACTERS.md#ingredients)), which is also lowest density first: the nearest step is the lowest and holds the smallest bottle. Bottle size shows density: density 1 is small (20 cm), 2 medium (27 cm), 3 large (34 cm);
 - **behind you**, on the back counter under the How To Play sign: the paged **Drink Catalogue** (browse all 99 named drinks and ingredient stats, or poke **Order** to jump straight to the current customer's drink).
