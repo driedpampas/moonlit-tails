@@ -22,6 +22,10 @@ namespace MoonlitTails.Drinks
         {
             /// <summary>When true, pick named recipes from <see cref="Recipes.All"/> matching the bar's glasses and garnishes.</summary>
             public bool UseCatalog = true;
+            /// <summary>Only that day's recipes (1–5, the recipe list's days); 0 = any day.</summary>
+            public int Day;
+            /// <summary>Recipe names not to pick again (already ordered today), unless nothing else is left.</summary>
+            public ICollection<string> Exclude;
             /// <summary>Chance an order is layered instead of mixed (procedural fallback).</summary>
             public double LayeredChance = 0.4;
             /// <summary>Chance the target is nudged so the end-of-drink stat adjustment is needed (procedural fallback).</summary>
@@ -48,6 +52,16 @@ namespace MoonlitTails.Drinks
             if (s.UseCatalog)
             {
                 var catalog = Recipes.Matching(glasses, garnishColors);
+                if (s.Day > 0)
+                {
+                    var today = catalog.FindAll(r => r.Day == s.Day);
+                    if (today.Count > 0) catalog = today;
+                }
+                if (s.Exclude != null && s.Exclude.Count > 0)
+                {
+                    var fresh = catalog.FindAll(r => !s.Exclude.Contains(r.Name));
+                    if (fresh.Count > 0) catalog = fresh;
+                }
                 if (catalog.Count > 0)
                 {
                     result = catalog[rng.Next(catalog.Count)].ToOrder();

@@ -6,16 +6,18 @@ How drinks are made in Moonlit Tails, the rules as the team agreed them, and whe
 
 Press Play in `MoonlitBar_VR.unity`. The game runs from the `Drink Game` object in the scene.
 
-**Customers come one at a time, in a random order** (never the same one twice in a row). One walks in from the door to the bar and orders. They stay until they get a drink they'll take. Then they pay, tell the next line of their story and walk out, and the next customer comes in. A drink that's too far off never sends them away: they say what's off and keep waiting.
+**The game runs in days.** Each day all five customers come in once, one at a time, in that day's order, and each orders one of **that day's drinks** from the recipe list (Day 1 drinks on Day 1, and so on; no drink twice in a day). One walks in from the door to the bar and orders. They stay until they get a drink they'll take. Then they pay, tell the next line of their story and walk out, and the next customer comes in. A drink that's too far off never sends them away: they say what's off and keep waiting. After the last customer a card over the bar shows the day's coins and drinks served, then the next day starts. Day 5 repeats once you get there. The order of each day is the **Days** list on the `Drink Game` object (customer numbers from the Customers list, starting at 0).
 
 **Everything is within arm's reach.** You stand at the front counter and don't need to step:
 The front counter is laid out in the order you work, left to right, so your hands move in one sweep:
 - **ice** on the front left: the ice well, with the scoop lying on it;
 - **mixing** in the middle, on the bar mat: the Stir Cup on its left; the Shake Mixer on its right, with its cap standing in front of it; the bar spoon along the front edge;
 - **garnish** on the front right: the garnish tray;
-- **serve** further forward, in front of the customer: the coaster, the bell, the **Serve Panel** on your right, and the paged **Drink Catalogue** on your left (browse all 99 named drinks and ingredient stats, or poke **Order** to jump straight to the active customer's drink);
+- **serve** further forward, in front of the customer: the coaster and the bell;
+- the **Serve Panel** (taste readout and the + / − adjustment) in the near-right corner, angled at you;
 - on your left: the glasses, one of each kind (the spare copies are on the old stand at the far left);
-- on your right: the ingredients, in the order of the crafting guide (see [Ingredients](MENU_AND_CHARACTERS.md#ingredients)). Turn to face them and, left to right, there are four rows: the **base drinks** (Whiskey, Bourbon, Tequila), then the **bitter**, **sweet** and **sour** modifiers. Each row runs from nearest you to furthest in the guide's order, e.g. Tonic Water, Orange Peel, Espresso, Black Tea.
+- on your right: the ingredients on four **staircase stands**. Turn to face them and, left to right: the **Base** stand (Whiskey, Bourbon, Tequila), then **Bitter**, **Sweet** and **Sour**, each named on its front step with a coloured edge on every step. On each stand the drinks go in the crafting guide's order (see [Ingredients](MENU_AND_CHARACTERS.md#ingredients)), which is also lowest density first: the nearest step is the lowest and holds the smallest bottle. Bottle size shows density: density 1 is small (20 cm), 2 medium (27 cm), 3 large (34 cm);
+- **behind you**, on the back counter under the How To Play sign: the paged **Drink Catalogue** (browse all 99 named drinks and ingredient stats, or poke **Order** to jump straight to the current customer's drink).
 
 Nothing taller than the Stir Cup (22 cm) stands between you and the customer.
 
@@ -41,11 +43,11 @@ Nothing taller than the Stir Cup (22 cm) stands between you and the customer.
    - Let go of a fruit slice near the rim: it sticks there and gives the drink its **colour**.
 6. **Serve.** Put the glass on the serve coaster. Let go of it close to or just above the coaster and it snaps on, upright and in the middle, and stays there until you pick it up.
    - The panel next to it shows the final taste and has **+ / −** buttons for the end-of-drink adjustment: 1 point for a mixed drink, 2 for a layered one.
-   - Ring the bell (press it down with a finger, or pinch it), or press **Serve**.
+   - Ring the **bell** to serve (press it down with a finger, or pinch it). There's no Serve button.
    - Every difference from the order is a **penalty point** (see [Penalties and pay](#penalties-and-pay)).
    - Fewer than 3 penalties: the customer pays (all of their tip, 75% with 1 penalty, 25% with 2), says what was off if anything, tells the next line of their story, then leaves.
    - 3 or more: they won't take it. They say what's off, their ticket shows a tip, and they wait for another try. The drink stays in the glass.
-   - The panel shows the coins earned tonight at all times, plus the payout and any penalties right after serving.
+   - The panel's top line shows the day (moon icon), your coins (coin icon) and the drinks served (glass icon). Tickets and customers show tips and pay with the coin icon too. The icons are the sprite asset `TextMesh Pro/Resources/Sprite Assets/MoonlitIcons` (image: `MoonlitTails/UI/Icons/MoonlitIcons.png`); use them in any text as `GameVisuals.CoinIcon`, `GlassIcon` or `MoonIcon`.
 
 **Putting things back.** Every prop has a home spot. While you hold it close to that spot, a **white ring** shows there: let go and it snaps into place. Whatever is in your hand passes through everything else, so it can't knock other props over.
 
@@ -98,7 +100,7 @@ The +/− adjustment panel stays, so you can still fix a stat before serving. Th
 | `Unity/Assets/MoonlitTails/Scripts/Drinks/` | The rules as plain C# with no Unity dependency: ingredients, mixing, layering, glasses, adjustments, order checking, the 99-drink recipe catalogue (`Recipes.cs`) and the order generator. |
 | `Unity/Assets/MoonlitTails/Scripts/Runtime/Gameplay/` | The VR side: pouring, containers, the stir spoon, ice, garnish, the serve station, the drink catalogue board, orders and labels. |
 | `Gameplay/DrinkGame.cs` | The night at the bar: customers coming and going, orders, tickets, serving, and the reset. It's on the `Drink Game` object in the scene, where the customers, their **Walk Path**, the serve panel, the reset button and the chalkboard text are set. The walk path is a list of markers from the door to the bar (`MK_Spawn_L`, `MK_Queue_L1`, `MK_CustomerApproach`, `MK_CustomerSpot_C`): move a marker or add one to change the way in. Walk speed, the bob, and the waits are fields next to it. The rules sign on the back wall is just a prefab in the scene; no script uses it. |
-| `Gameplay/ServeStation.cs` | The serve coaster and its panel (`Prefabs/UI/ServePanel.prefab`): the coaster snap, the taste readout, the adjustment buttons, Serve, the bell, the always-visible coins counter, and serve result/penalty feedback. |
+| `Gameplay/ServeStation.cs` | The serve coaster and its panel (`Prefabs/UI/ServePanel.prefab`): the coaster snap, the taste readout, the adjustment buttons, the bell (which serves), the always-visible day, coins and drinks counter, and serve result/penalty feedback. |
 | `Gameplay/DrinkCatalogue.cs` | The paged in-world Drink Catalogue board (`Prefabs/UI/DrinkCatalogue.prefab`): browse the 4 character signatures, 95 daily recipes (`Scripts/Drinks/Recipes.cs`), and ingredient stats with poke buttons, or jump straight to the current customer's order. |
 | `Prefabs/UI/` | The serve panel (`ServePanel.prefab`), the paged drink catalogue (`DrinkCatalogue.prefab`), the rules sign (`RulesSign.prefab`), and their flat-colour materials. The reset button and the chalkboard text are plain objects under `Drink Game` in the scene. |
 | The prop prefabs (`Environment/Bar/Prefabs/Props`) | **What each prop is**: the ingredient on each bottle's *Ingredient Source*, the kind, name and length on each glass's *Drink Container*, the colour on each *Garnish*. |
@@ -135,7 +137,7 @@ The label over each prop shows the ingredient's name. How the labels, the liquid
 
 Then run **Tools > Moonlit Tails > Automation > Check Scene** to see it listed.
 
-**Buttons.** Each button is a Box Collider with an *XR Simple Interactable* on the **Poke** interaction layer, an *XR Poke Filter* (Poke Direction = the way the finger moves: *Z* for the panels, *Negative Y* for the reset dome and the bell) and the Starter Assets *XR Poke Follow Affordance*, which moves the child *Visual* in as it's pressed. The serve panel's buttons call the Serve Station through their **Select Entered** event, set in the prefab. The drink catalogue's four buttons (`< Prev`, `Next >`, `Section`, `Order`), the reset button and the bell are subscribed to in code. The bell is also on the Default layer, so a pinch rings it too. Hands poke on every layer; the controllers' Poke Interactors are set to Default + Poke in the scene.
+**Buttons.** Each button is a trigger Box Collider with an *XR Simple Interactable* on the **Poke** interaction layer, an *XR Poke Filter* (Poke Direction = the way the finger moves: *Z* for the panels, *Negative Y* for the reset dome and the bell) and the Starter Assets *XR Poke Follow Affordance*, which moves the child *Visual* in as it's pressed. The serve panel's + / − buttons call the Serve Station through their **Select Entered** event, set in the prefab; serving is the bell's job. The drink catalogue's four buttons (`< Prev`, `Next >`, `Section`, `Order`), the reset button (Drink Game's *Reset Button* field) and the bell (Serve Station's *Bell* field) are subscribed to in code. The bell is also on the Default layer, so a pinch rings it too. Hands poke on every layer; the controllers' Poke Interactors are set to Default + Poke in the scene.
 
 **One script per job.** A small behaviour that belongs to one thing goes in that thing's script as a method, not in its own component: the coaster snap is part of Serve Station, the taste bars are a field type (`StatBarsView`), and the order book is part of Drink Game. A new component is worth it only when it goes on many different objects (like *Prop Respawn*) or is a different job.
 
@@ -143,7 +145,7 @@ Then run **Tools > Moonlit Tails > Automation > Check Scene** to see it listed.
 
 - **Rules:** `cd Tests/DrinkRules.Tests && dotnet run`. If the .NET workload resolver is broken on your machine, run `MSBuildEnableWorkloadResolver=false dotnet run` instead.
 - **Tools > Moonlit Tails > Automation > Check Scene:** lists which prop got which role, warns about anything missing, checks the bar pieces, and checks that the Drink Game object and the serve panel are fully wired.
-- **Tools > Moonlit Tails > Automation > Play Smoke Test:** plays the scene and makes drinks by moving the real props: pours, mixing, stirring, the shaker cap, a mixed and a layered glass, ice, garnish, adjustments, serving, the coaster snap and the reset button. It also checks named catalogue orders, the Drink Catalogue poke buttons, the customer loop (full tip on 0 penalties, 75% tip on 1 penalty, refused drink paying 0 and staying in the glass), and floor recovery. It presses the panel buttons, catalogue buttons, the bell and the reset button through their XR Interaction Toolkit events.
+- **Tools > Moonlit Tails > Automation > Play Smoke Test:** plays the scene and makes drinks by moving the real props: pours, mixing, stirring, the shaker cap, a mixed and a layered glass, ice, garnish, adjustments, serving, the coaster snap and the reset button. It also checks Day 1's first customer ordering a Day 1 named catalogue drink, the Drink Catalogue poke buttons, the customer loop (full tip on 0 penalties, 75% tip on 1 penalty, refused drink served by bell paying 0 and staying in the glass), and floor recovery. It presses the panel buttons, catalogue buttons, the bell and the reset button through their XR Interaction Toolkit events.
 - **Headless:** run the smoke test from a terminal. Exit code 0 means it passed.
   ```
   Unity -batchmode -nographics -projectPath Unity -executeMethod MoonlitTails.EditorTools.DrinkPlaySmokeTest.RunBatch -logFile -

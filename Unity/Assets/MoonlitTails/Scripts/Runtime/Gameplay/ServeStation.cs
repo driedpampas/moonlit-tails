@@ -10,7 +10,7 @@ namespace MoonlitTails.Gameplay
 {
     /// <summary>
     /// The serve spot and its panel: put a finished glass on the coaster, use the end-of-drink stat adjustment
-    /// (1 point for a mixed drink, 2 for a layered one), then ring the bell (or press Serve) to hand it over.
+    /// (1 point for a mixed drink, 2 for a layered one), then ring the bell to hand it over.
     ///
     /// The coaster catches glasses: let go of one close to or just above it and it stands up straight in the middle,
     /// pinned upright, until someone picks it up again. Without this a glass let go at an angle tips over.
@@ -120,10 +120,11 @@ namespace MoonlitTails.Gameplay
             int state = PanelState();
             if (state == shownState) return;
             shownState = state;
-            string wallet = $"<color=#FFD966>Coins: {game.Money}</color>  <size=75%>Served: {game.ServedCount}</size>";
+            string day = game.DayNumber > 0 ? $"{GameVisuals.MoonIcon}{game.DayNumber}   " : "";
+            string wallet = $"{day}{GameVisuals.CoinIcon}{game.Money}   {GameVisuals.GlassIcon}{game.ServedCount}";
             if (!glass)
             {
-                title.text = $"<b>Serve here</b>  ·  {wallet}";
+                title.text = wallet;
                 if (lastResult != null)
                 {
                     string hex = lastResultOk ? "#8CF299" : "#FF8C80";
@@ -133,9 +134,9 @@ namespace MoonlitTails.Gameplay
                 {
                     var cur = game.CurrentOrder;
                     string orderHint = cur != null && !string.IsNullOrEmpty(cur.Name)
-                        ? $"Order: <color=#FFE699><b>{cur.Name}</b></color> ({cur.Tip} coins)"
+                        ? $"<color=#FFE699><b>{cur.Name}</b></color>  {GameVisuals.CoinIcon}{cur.Tip}"
                         : "Put a glass on the coaster";
-                    info.text = $"{orderHint}\n<size=80%>Check the Drink Catalogue on your left for recipes</size>";
+                    info.text = $"{orderHint}\n<size=80%>Recipes: the catalogue behind you</size>";
                 }
                 bars.Show(Taste.Zero, "");
                 return;
@@ -145,7 +146,7 @@ namespace MoonlitTails.Gameplay
             if (lastResult != null && !lastResultOk)
                 info.text = $"<color=#FF8C80><b>{lastResult}</b></color>";
             else
-                info.text = $"{extras}\n<size=80%>Adjustment left: {glass.AdjustmentLeft} · ring the bell or press Serve</size>";
+                info.text = $"{extras}\n<size=80%>Adjustment left: {glass.AdjustmentLeft} · ring the bell to serve</size>";
             bars.Show(glass.FinalStats, "");
         }
 
@@ -153,7 +154,7 @@ namespace MoonlitTails.Gameplay
         {
             var cur = game.CurrentOrder;
             string curName = cur != null ? cur.Name : null;
-            if (!glass) return System.HashCode.Combine(0, game.ServedCount, game.Money, lastResult, lastResultOk, curName);
+            if (!glass) return System.HashCode.Combine(game.DayNumber, game.ServedCount, game.Money, lastResult, lastResultOk, curName);
             var s = glass.FinalStats;
             int flags = (glass.IsEmpty ? 1 : 0) | (glass.Cold ? 2 : 0) | ((int)glass.Method << 2);
             var h = new System.HashCode();
@@ -194,7 +195,7 @@ namespace MoonlitTails.Gameplay
             if (!glass.TryAdjust(d, out var msg) && msg != null) glass.Label.Flash(msg, GameVisuals.Bad);
         }
 
-        /// <summary>Hands the glass on the coaster to the customers. The bell and the Serve button call this.</summary>
+        /// <summary>Hands the glass on the coaster to the customers. Ringing the bell calls this.</summary>
         public void Serve()
         {
             // not while switched off (Start does that when a reference is missing); one ring = one serve, even if two inputs fire

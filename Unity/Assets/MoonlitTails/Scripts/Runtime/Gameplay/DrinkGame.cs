@@ -14,8 +14,11 @@ namespace MoonlitTails.Gameplay
     /// bubble over each customer, the check when a drink is served), the reset button, and putting props back when
     /// they leave the bar.
     ///
-    /// Customers come one at a time, in a random order: one walks in from the door to the bar, orders, and waits until they get a drink
-    /// they'll take. Then they pay, tell the next line of their story, walk out, and the next customer comes in.
+    /// The game runs in days. Each day the customers listed for it come one at a time, in that order: one walks in
+    /// from the door to the bar, orders one of that day's drinks, and waits until they get a drink they'll take. Then
+    /// they pay, tell the next line of their story, walk out, and the next one comes in. After the last one a card
+    /// shows the day's coins and drinks, and the next day starts (the last day repeats). With no days set, customers
+    /// come in a random order and order any drink.
     /// Only the customer in the bar is switched on, so the others cost nothing to draw or animate.
     ///
     /// It lives on the "Drink Game" object in the scene; the customers, their tickets, the serve panel and the reset
@@ -46,11 +49,19 @@ namespace MoonlitTails.Gameplay
             public bool Missed { get; internal set; }
         }
 
-        /// <summary>Where the customer whose turn it is has got to.</summary>
-        public enum Visit { Away, WalkingIn, AtBar, Served, WalkingOut }
+        /// <summary>One day: who comes in, in order.</summary>
+        [Serializable]
+        public class Day
+        {
+            [Tooltip("The customers who come in this day, in this order (their numbers in the Customers list, from 0).")]
+            public int[] customers = new int[0];
+        }
+
+        /// <summary>Where the customer whose turn it is has got to. DayOver: the day's card is showing.</summary>
+        public enum Visit { Away, WalkingIn, AtBar, Served, WalkingOut, DayOver }
 
         [Header("Customers")]
-        [Tooltip("They come in one at a time, in a random order, and never the same one twice in a row.")]
+        [Tooltip("The customers. Who comes in when is set in Days below.")]
         [SerializeField] List<Seat> seats = new List<Seat>();
         [Tooltip("The way in, from the door to the spot at the bar. Customers leave the same way back.")]
         [SerializeField] Transform[] walkPath = new Transform[0];
@@ -63,6 +74,12 @@ namespace MoonlitTails.Gameplay
         public float leaveDelay = 5f;
         [Tooltip("Seconds between one customer leaving and the next one coming in.")]
         public float nextCustomerDelay = 2f;
+
+        [Header("Days")]
+        [Tooltip("One entry per day, in order. Each day's customers order that day's drinks from the recipe list (Day 1, Day 2…). After the last day, it repeats. Empty = a random customer each time, ordering any drink.")]
+        [SerializeField] List<Day> days = new List<Day>();
+        [Tooltip("Seconds the end-of-day card shows before the next day starts.")]
+        public float dayBreak = 6f;
 
         [Header("Money")]
         [Tooltip("Each order's tip is random between Min and Max. Pay Percent is how much of it a drink with 0, 1, 2… penalty points pays; with more the customer refuses it.")]
@@ -82,8 +99,12 @@ namespace MoonlitTails.Gameplay
 
         public IReadOnlyList<SeatState> Seats => states;
         public int ServedCount { get; private set; }
-        /// <summary>Coins earned tonight.</summary>
+        /// <summary>Coins earned so far, over all days.</summary>
         public int Money { get; private set; }
+        /// <summary>The day being played, from 1 (0 when no days are set).</summary>
+        public int DayNumber => days.Count > 0 ? dayIndex + 1 : 0;
+        public int DayCoins { get; private set; }
+        public int DayServed { get; private set; }
         public PayRules Pay => pay;
         /// <summary>The customer in the bar (an index into <see cref="Seats"/>), or -1 between customers.</summary>
         public int Current { get; private set; } = -1;
@@ -101,8 +122,10 @@ namespace MoonlitTails.Gameplay
         IReadOnlyList<string> garnishColors = new string[0];
         System.Random rng;
         bool ordersEnabled, resetHooked;
-        int lastCustomer = -1, pathIndex;
+        int lastCustomer = -1, pathIndex, dayIndex, visitIndex;
         float phaseUntil, walked;
+        readonly HashSet<string> orderedToday = new HashSet<string>();
+        FloatingLabel dayCard;
 
         // ------------------------------------------------------------------ start
         void Start()
@@ -118,6 +141,9 @@ namespace MoonlitTails.Gameplay
             if (seats.Count == 0) { Debug.LogError($"[Moonlit] {name}: no customer seats set", this); ordersEnabled = false; }
             if (glasses.Count == 0) { Debug.LogError($"[Moonlit] {name}: no glasses in the scene, so customers can't order", this); ordersEnabled = false; }
             if (walkPath.Length < 2 || walkPath.Any(p => !p)) { Debug.LogError($"[Moonlit] {name}: the walk path needs at least a door and a bar spot", this); ordersEnabled = false; }
+            for (int d = 0; d < days.Count; d++)
+                if (days[d].customers.Length == 0 || days[d].customers.Any(i => i < 0 || i >= seats.Count))
+                { Debug.LogError($"[Moonlit] {name}: Day {d + 1} needs customers, each a number from 0 to {seats.Count - 1}", this); ordersEnabled = false; }
 
             var tickets = new Dictionary<Transform, FloatingLabel>();
             foreach (var seat in seats)
@@ -139,6 +165,8 @@ namespace MoonlitTails.Gameplay
                 if (ordersEnabled) seat.body.gameObject.SetActive(false);   // away until it's their turn
             }
             phaseUntil = Time.time + nextCustomerDelay;
+            if (walkPath.Length > 0 && walkPath[walkPath.Length - 1])
+                dayCard = FloatingLabel.Create(walkPath[walkPath.Length - 1], 1.25f, 0.8f);
             HookReset(true);
 
             Debug.Log($"[Moonlit] DrinkGame ready: {FindObjectsByType<IngredientSource>(FindObjectsSortMode.None).Length} ingredient props, " +
@@ -192,13 +220,38 @@ namespace MoonlitTails.Gameplay
                 case Visit.WalkingIn: if (Walk(+1)) Order(); break;
                 case Visit.Served: if (Time.time >= phaseUntil) { Phase = Visit.WalkingOut; pathIndex = walkPath.Length - 2; } break;
                 case Visit.WalkingOut: if (Walk(-1)) GoAway(); break;
+                case Visit.DayOver: if (Time.time >= phaseUntil) NextDay(); break;
             }
+        }
+
+        // ------------------------------------------------------------------ days
+        void EndDay()
+        {
+            Phase = Visit.DayOver;
+            phaseUntil = Time.time + dayBreak;
+            if (dayCard) dayCard.Flash($"<b>Day {DayNumber} done</b>\n{GameVisuals.CoinIcon} {DayCoins}    {GameVisuals.GlassIcon} {DayServed}", GameVisuals.Ink, dayBreak);
+        }
+
+        void NextDay()
+        {
+            dayIndex = Mathf.Min(dayIndex + 1, days.Count - 1);   // the last day repeats
+            visitIndex = 0;
+            DayCoins = DayServed = 0;
+            orderedToday.Clear();
+            Phase = Visit.Away;
+            phaseUntil = Time.time + nextCustomerDelay;
         }
 
         // ------------------------------------------------------------------ a customer's visit
         void ComeIn()
         {
-            do Current = rng.Next(states.Count); while (Current == lastCustomer && states.Count > 1);
+            if (days.Count > 0)
+            {
+                if (visitIndex == 0 && dayCard) dayCard.Flash($"{GameVisuals.MoonIcon} <b>Day {DayNumber}</b>", GameVisuals.Ink, 3f);
+                Current = days[dayIndex].customers[visitIndex];
+            }
+            else
+                do Current = rng.Next(states.Count); while (Current == lastCustomer && states.Count > 1);
             lastCustomer = Current;
             var body = states[Current].Body;
             body.SetPositionAndRotation(walkPath[0].position, Quaternion.LookRotation(Flat(walkPath[1].position - walkPath[0].position)));
@@ -234,7 +287,9 @@ namespace MoonlitTails.Gameplay
             var c = states[Current];
             if (playerSpot) c.Body.rotation = Quaternion.LookRotation(Flat(playerSpot.position - c.Body.position));
             Phase = Visit.AtBar;
-            if (!OrderGenerator.TryGenerate(rng, glasses, garnishColors, out var order)) return;
+            var settings = new OrderGenerator.Settings { Day = DayNumber, Exclude = orderedToday };
+            if (!OrderGenerator.TryGenerate(rng, glasses, garnishColors, out var order, settings)) return;
+            if (!string.IsNullOrEmpty(order.Name)) orderedToday.Add(order.Name);
             order.Tip = pay.RollTip(rng);
             c.Order = order;
             c.Missed = false;
@@ -251,6 +306,7 @@ namespace MoonlitTails.Gameplay
             Current = -1;
             Phase = Visit.Away;
             phaseUntil = Time.time + nextCustomerDelay;
+            if (days.Count > 0 && ++visitIndex >= days[dayIndex].customers.Length) EndDay();
         }
 
         static Vector3 Flat(Vector3 v) { v.y = 0f; return v.sqrMagnitude > 1e-6f ? v : Vector3.forward; }
@@ -283,7 +339,7 @@ namespace MoonlitTails.Gameplay
             var extras = new List<string> { o.Method.ToString(), o.GlassVariant };
             if (o.Cold) extras.Add("Cold");
             if (o.Color != null) extras.Add(o.Color + " garnish");
-            string tipLine = o.Tip > 0 ? $"  <color=#FFD966>{o.Tip} coins</color>" : "";
+            string tipLine = o.Tip > 0 ? $"  {GameVisuals.CoinIcon}{o.Tip}" : "";
             string drinkName = string.IsNullOrEmpty(o.Name) ? "" : $"\n<color=#FFE699><b>{o.Name}</b></color>";
             string hint = c.Missed ? $"\n<size=60%><color=#BFE3FF>Tip: {o.Hint}</color></size>" : "";
             c.Ticket.SetTitle($"<b>{c.DisplayName}</b>{tipLine}{drinkName}\n<size=75%>{string.Join(" · ", extras)}</size>{hint}");
@@ -321,19 +377,21 @@ namespace MoonlitTails.Gameplay
             {
                 int coins = pay.Pay(c.Order.Tip, penalties);
                 ServedCount++;
+                DayServed++;
                 Money += coins;
+                DayCoins += coins;
                 var story = c.Profile.story;
                 string line = c.StoryIndex < story.Length ? story[c.StoryIndex++] : c.Profile.storyDone;
                 string reaction = penalties == 0
-                    ? $"{Pick(c.Profile.thanks)} <color=#FFD966>+{coins} coins</color>"
-                    : $"Close enough — I'll take it. <color=#FFD966>+{coins} coins</color> <size=80%>({points})</size>";
+                    ? $"{Pick(c.Profile.thanks)} +{coins}{GameVisuals.CoinIcon}"
+                    : $"Close enough — I'll take it. +{coins}{GameVisuals.CoinIcon} <size=80%>({points})</size>";
                 Say(best, reaction + what + "\n<size=85%>" + line + "</size>", GameVisuals.Good, 10f);
                 c.Order = null;
                 if (best == Current && Phase == Visit.AtBar) { Phase = Visit.Served; phaseUntil = Time.time + leaveDelay; }
                 ShowTicket(best);
                 summary = penalties == 0
-                    ? $"{c.DisplayName} loved it! +{coins} coins"
-                    : $"{c.DisplayName} took it: +{coins} coins ({points})\n<size=75%>{detail}</size>";
+                    ? $"{c.DisplayName} loved it! +{coins}{GameVisuals.CoinIcon}"
+                    : $"{c.DisplayName} took it: +{coins}{GameVisuals.CoinIcon} ({points})\n<size=75%>{detail}</size>";
                 return true;
             }
 

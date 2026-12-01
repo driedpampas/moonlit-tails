@@ -269,6 +269,8 @@ namespace MoonlitTails.EditorTools
                     Expect(game.Seats.Count(c => c.Body.gameObject.activeSelf) == 1, "only the customer in the bar is switched on");
                     var ord = game.Seats[first].Order;
                     Expect(!string.IsNullOrEmpty(ord.Name) && Recipes.All.Any(r => r.Name == ord.Name), "the customer ordered a named drink from the catalogue");
+                    Expect(game.DayNumber == 1 && first == 0, "Day 1 starts with its first customer");
+                    Expect(Recipes.All.Any(r => r.Name == ord.Name && r.Day == 1), "on Day 1 they order a Day 1 drink");
                     var cat = UnityEngine.Object.FindFirstObjectByType<DrinkCatalogue>();
                     Expect(cat != null, "the Drink Catalogue board is in the scene");
                     if (cat != null)
@@ -352,7 +354,8 @@ namespace MoonlitTails.EditorTools
                 (0.3f, "ring wrong", () =>
                 {
                     int before = game.ServedCount, coins = game.Money;
-                    Expect(Press(PanelButton(station, "Button Serve")), "the panel has a Serve button");
+                    Expect(!PanelButton(station, "Button Serve"), "the panel has no Serve button: the bell serves");
+                    Expect(Press(station.Bell), "the bell serves the wrong drink too");
                     Expect(game.ServedCount == before, "a drink with too many penalties isn't accepted");
                     Expect(game.Money == coins, "a refused drink pays nothing");
                     Expect(game.Seats.Any(c => c.Missed), "the customer's ticket now shows a tip");
