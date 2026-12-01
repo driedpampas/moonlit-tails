@@ -63,7 +63,7 @@ namespace MoonlitTails.EditorTools
             dir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Captures", "Demo"));
             Directory.CreateDirectory(dir);
             rawPath = Path.Combine(dir, "demo_raw.mp4");
-            finalPath = Path.Combine(dir, "moonlit_tails_week2.mp4");
+            finalPath = Path.Combine(dir, "moonlit_tails_milestone4.mp4");
 
             // the simulator would move the rig and hands around; Play mode changes are thrown away afterwards
             foreach (var mb in FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
@@ -257,8 +257,15 @@ namespace MoonlitTails.EditorTools
 
         // ------------------------------------------------------------------ props
         DrinkContainer Vessel(ContainerKind k) => DrinkContainer.All.First(c => c.kind == k);
-        DrinkContainer GlassOf(string v) => DrinkContainer.All.First(c => c.IsGlass && c.variant == v);
-        IngredientSource Source(Ingredient i) => FindObjectsByType<IngredientSource>(FindObjectsSortMode.None).First(s => s.Ingredient == i);
+        DrinkContainer GlassOf(string v) => DrinkContainer.All
+            .Where(c => c.IsGlass && c.variant == v)
+            .OrderBy(c => Vector3.Distance(c.transform.position, player)).First();
+        IngredientSource Source(Ingredient i) => FindObjectsByType<IngredientSource>(FindObjectsSortMode.None)
+            .Where(s => s.Ingredient == i)
+            .OrderBy(s => Vector3.Distance(s.transform.position, player)).First();
+        Garnish GarnishOf(string color) => FindObjectsByType<Garnish>(FindObjectsSortMode.None)
+            .Where(g => g.color == color)
+            .OrderBy(g => Vector3.Distance(g.transform.position, serve)).First();
 
         Quaternion Upright(Component c) => upright.TryGetValue(c.transform, out var q) ? q : c.transform.rotation;
 
@@ -453,12 +460,49 @@ namespace MoonlitTails.EditorTools
             var head = anim && anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
             var all = GameVisuals.WorldBounds(c.Body);
             Vector3 centre = head ? head.position : new Vector3(all.center.x, all.max.y - 0.15f, all.center.z);
-            // the head and the speech bubble above it (the bubble floats over the top of the whole character)
             Vector3 bubble = c.Bubble ? c.Bubble.transform.position : centre + Vector3.up * 0.35f;
-            float tall = Mathf.Abs(bubble.y - centre.y) + 0.3f;
-            // a bubble floating far over the head (a tall character): frame the words, or they're too small to read
-            if (tall > 0.9f) return new Bounds(bubble + Vector3.down * 0.02f, new Vector3(0.42f, 0.14f, 0.05f));
-            return new Bounds((centre + bubble) / 2f, new Vector3(0.55f, Mathf.Max(0.5f, tall), 0.3f));
+            float tall = Mathf.Abs(bubble.y - centre.y) + 0.35f;
+            return new Bounds((centre + bubble) * 0.5f, new Vector3(0.75f, Mathf.Max(0.65f, tall), 0.35f));
+        }
+
+        IEnumerator CapOn(ContainerCap cap, DrinkContainer vessel)
+        {
+            if (!cap) yield break;
+            yield return Move(cap, vessel.OpeningWorld + Vector3.up * 0.08f, Upright(cap), 0.55f, 0.06f);
+            yield return Move(cap, vessel.OpeningWorld + Vector3.up * 0.01f, Upright(cap), 0.25f, 0f);
+            cap.PutOn(vessel);
+        }
+
+        IEnumerator CapOff(ContainerCap cap)
+        {
+            if (!cap) yield break;
+            Vector3 up = cap.transform.position + Vector3.up * 0.1f;
+            cap.TakeOff();
+            Hold(cap);
+            yield return Move(cap, up, Upright(cap), 0.25f, 0f);
+            yield return Home(cap, 0.55f);
+        }
+
+        IEnumerator WaitForCustomerAtBar(int avoidSeat = -1, float timeout = 25f)
+        {
+            float end = Time.time + timeout;
+            while (Time.time < end)
+            {
+                if (game.Phase == DrinkGame.Visit.AtBar && game.Current >= 0 && game.Current != avoidSeat && game.CurrentOrder != null)
+                    yield break;
+                yield return null;
+            }
+            throw new InvalidOperationException($"timed out waiting for a customer at the bar (phase={game.Phase}, current={game.Current})");
+        }
+
+        void LookAtBoard(Transform board, float distance, float upOffset = 0.03f, float fov = 46f, float speed = 2.0f)
+        {
+            Vector3 dirToEye = eye - board.position;
+            dirToEye.y = 0f;
+            if (dirToEye.sqrMagnitude < 1e-4f) dirToEye = -fwd;
+            dirToEye.Normalize();
+            Vector3 from = board.position + dirToEye * distance + Vector3.up * upOffset;
+            Shot(from, board.position, fov, speed);
         }
 
         // ------------------------------------------------------------------ the video
@@ -466,203 +510,210 @@ namespace MoonlitTails.EditorTools
         {
             var shaker = Vessel(ContainerKind.ShakeMixer);
             var cup = Vessel(ContainerKind.StirCup);
-            var highball = GlassOf("Highball");
+            var cap = FindFirstObjectByType<ContainerCap>();
+            var cat = FindFirstObjectByType<DrinkCatalogue>();
             var rocks = GlassOf("Rocks");
+            var highball = GlassOf("Highball");
             var whiskey = Source(Ingredients.Whiskey);
+            var bourbon = Source(Ingredients.Bourbon);
             var cola = Source(Ingredients.Cola);
             var tonic = Source(Ingredients.TonicWater);
+            var orangePeel = Source(Ingredients.OrangePeel);
+            var sourMix = Source(Ingredients.SourMix);
             var scoop = FindFirstObjectByType<IceScoop>();
-            var lime = FindObjectsByType<Garnish>(FindObjectsSortMode.None).First(g => g.color == "Lime");
+            var cherry = GarnishOf("Cherry");
             var customers = game.Seats;
 
-            // work spots on the counter, to the right of the serve coaster (the serve panel is on its left)
-            Vector3 W(float r, float f = 0f) => serve + right * r + fwd * f;
-            Vector3 work = W(0.42f);
+            // Keep both mixing vessels anchored upright so kinematic bottles never bump them over
+            Hold(shaker);
+            Hold(cup);
 
-            // ---- 1. the bar
-            Vector3 high = player - fwd * 1.2f + right * 3.6f + Vector3.up * 3.0f;
-            Cut(high, player + fwd * 2.5f - right * 0.5f, 62f);
-            Shot(high - right * 1.6f + fwd * 0.3f, player + fwd * 2.2f + right * 0.3f, 58f, 0.35f);
-            Caption("Moonlit Tails · Week 2\nRecorded in the Unity editor without a headset; a script moves the props");
+            // Open counter spot forward-left of the Serve Coaster (clear of the Stir Cup)
+            Vector3 fillSpot = serve - right * 0.16f + fwd * 0.10f;
+            Vector3 standsCentre = (whiskey.transform.position + sourMix.transform.position) * 0.5f;
 
-            // stage the props off camera: bottles and cups go to the counter beside the work area
-            foreach (var (c, at) in new (Component, Vector3)[]
-            {
-                (shaker, W(0.3f)), (cup, W(0.55f)), (highball, W(0.18f, -0.1f)), (rocks, W(0.4f, -0.12f)),
-                (whiskey, W(0.75f, 0.05f)), (cola, W(0.88f, 0.05f)), (tonic, W(1.0f, 0.05f)),
-            })
-            {
-                Hold(c);
-                SetPose(c, OnCounter(c, at), Upright(c));
-            }
-            Debug.Log($"[Moonlit] Demo layout: serve {serve} player {player} fwd {fwd} right {right}\n" + string.Join("\n",
-                new Component[] { shaker, cup, highball, rocks, whiskey, cola, tonic, scoop, lime }.Select(c => $"  {c.name}: {c.transform.position} bounds {MeshBounds(c.transform)}")));
-            yield return Wait(3.5f);
-            Caption("The bar is now one prefab per piece, and all models are prefabs with colliders");
-            yield return Wait(4.5f);
+            Debug.Log($"[Moonlit] Demo layout: serve {serve} player {player} fwd {fwd} right {right} fillSpot {fillSpot}");
 
-            // ---- 2. customers and tickets
-            while (customers.Count > 1 && (customers[0].Order == null || customers[1].Order == null)) yield return null;
-            SetOrder(0, new DrinkOrder { Target = new Taste(2, 2, 0), Method = PrepMethod.Mixed, GlassVariant = "Highball", Cold = true, Color = "Lime", Hint = "Whiskey and cola, shaken" });
-            SetOrder(1, new DrinkOrder { Target = new Taste(3, 1, 1), Method = PrepMethod.Layered, GlassVariant = "Rocks", Hint = "Whiskey and tonic, stirred, two layers, then +1 Sweet and +1 Sour" });
+            // ---- 1. Opening: Day 1 start, compact bar, and Flavour Stands
+            Cut(eye - fwd * 0.12f, serve + fwd * 0.8f + Vector3.up * 0.18f, 62f);
+            Shot(eye, serve + fwd * 0.6f + Vector3.up * 0.15f, 60f, 1.0f);
+            Caption("Moonlit Tails · Milestone 4\nRecorded in Unity without a headset; a script moves the real props");
+            yield return Wait(3.4f);
 
-            Caption("Three customers come in and order. Each order goes on a ticket on the rail");
-            Shot(eye, serve + fwd * 1.0f + Vector3.up * 0.45f, 62f, 1.2f);
-            yield return Wait(3.5f);
-            for (int i = 0; i < Mathf.Min(2, customers.Count); i++)
-            {
-                Greet(i);
-                FromEye(HeadOf(customers[i]), 0.9f);
-                yield return Wait(3.2f);
-                if (!customers[i].TicketSpot) continue;
-                var ticketAt = customers[i].TicketSpot.position;
-                FromEye(new Bounds(ticketAt + Vector3.up * 0.1f, new Vector3(0.3f, 0.3f, 0.1f)), 0.8f);
-                yield return Wait(2.6f);
-            }
-
-            // ---- 3. a mixed drink
-            Caption("Mixed drink: tip a bottle over the Shake Mixer. One tip pours one unit");
-            CounterShot(W(0.55f), 0.6f, 0.7f, 0f, 55f);
-            yield return Wait(1.5f);
-            yield return Pour(whiskey, shaker);
-            yield return SetDown(whiskey, W(0.75f, 0.05f));
-            yield return Pour(cola, shaker);
-            yield return SetDown(cola, W(0.88f, 0.05f));
-            Caption("Whiskey and cola have different densities, so they need a shake");
-            yield return Wait(0.8f);
-            yield return Shake(shaker);
-            yield return Wait(1.2f);
-            Caption("The Shake Mixer pours the whole drink into the glass at once");
-            CounterShot(W(0.25f, -0.05f));
-            yield return Pour(shaker, highball);
-            yield return SetDown(shaker, W(0.3f, 0.08f));
-            yield return Wait(1.0f);
-
-            Caption("Dip the scoop in the ice well, then bring it to the glass: the drink is now Cold");
-            var well = GameVisuals.WorldBounds(scoop.IceWell);
-            CounterShot((well.center + highball.CenterWorld) / 2f, 0.55f, 0.75f, 0f, 55f);
-            Vector3 ScoopTo(Vector3 p) => scoop.transform.position + (p - scoop.GetComponent<Renderer>().bounds.center);
-            yield return Move(scoop, ScoopTo(well.center + Vector3.up * 0.12f), scoop.transform.rotation, 1.0f);
-            yield return Move(scoop, ScoopTo(well.center), scoop.transform.rotation, 0.4f, 0f);
-            yield return Wait(0.6f);
-            yield return Move(scoop, ScoopTo(well.center + Vector3.up * 0.15f), scoop.transform.rotation, 0.4f, 0f);
-            CounterShot(highball.CenterWorld, 0.45f, 0.5f, 0f, 45f);
-            yield return Move(scoop, ScoopTo(highball.OpeningWorld + Vector3.up * 0.03f), scoop.transform.rotation, 1.0f);
-            yield return Wait(1.2f);
-            yield return Home(scoop);
-
-            Caption("A lime wedge on the rim");
-            yield return Move(lime, highball.OpeningWorld + Vector3.up * 0.04f, lime.transform.rotation, 1.0f);
-            highball.AttachGarnish(lime);
-            yield return Wait(1.8f);
-
-            Caption("Let go of the glass near the serve coaster and it snaps on, upright");
-            CounterShot(serve, 0.5f, 0.55f, 0.05f, 50f);
-            yield return Move(highball, serve + Vector3.up * 0.12f + right * 0.05f, Quaternion.AngleAxis(25f, fwd) * Upright(highball), 1.1f);
-            yield return Wait(0.3f);
-            station.TrySnap(highball);
-            yield return Wait(1.8f);
-            Caption("The panel shows the final taste. Ring the bell to serve");
-            yield return Wait(2.0f);
-            yield return Ring();
-            yield return Wait(0.4f);
-            Caption("The right drink: they thank you and tell the next part of their story");
-            FromEye(HeadOf(customers[0]), 0.8f);
-            yield return Wait(5.0f);
-
-            // ---- 4. a layered drink
-            Caption("Layered drink: whiskey and tonic in the Stir Cup");
-            CounterShot(W(0.7f), 0.6f, 0.7f, 0f, 55f);
-            yield return Wait(1.0f);
-            yield return Pour(whiskey, cup);
-            yield return SetDown(whiskey, W(0.75f, 0.05f));
-            yield return Pour(tonic, cup);
-            yield return SetDown(tonic, W(1.0f, 0.05f));
-            Caption("Same density, so stir with the bar spoon");
-            CounterShot(cup.CenterWorld, 0.4f, 0.5f, 0f, 45f);
-            yield return Stir(cup);
-            yield return Wait(0.8f);
-            Caption("The Stir Cup pours one layer per tip: two tips, two layers");
-            CounterShot(W(0.45f, -0.05f));
-            yield return Pour(cup, rocks, 2);
-            yield return SetDown(cup, W(0.6f, 0.08f));
-            yield return Wait(0.6f);
-
-            Caption("Serve it before the finishing touch...");
-            CounterShot(serve, 0.5f, 0.55f, 0.05f, 50f);
-            yield return Move(rocks, serve + Vector3.up * 0.1f, Upright(rocks), 1.0f);
-            station.TrySnap(rocks);
-            yield return Wait(1.0f);
-            yield return Ring();
-            yield return Wait(0.3f);
-            var missed = customers.FirstOrDefault(c => c.Missed) ?? customers[1];
-            Caption("Wrong drink: the customer says what's off, and their ticket shows a tip");
-            FromEye(HeadOf(missed), 0.8f);
+            // Pan right to showcase the four colour-coded staircase Flavour Stands & floating Serve Panel
+            Caption("Four colour-coded staircase stands (Base, Bitter, Sweet, Sour); bottle height shows density");
+            Shot(eye - right * 0.12f + Vector3.up * 0.08f, standsCentre + Vector3.down * 0.12f, 62f, 1.8f);
             yield return Wait(4.0f);
-            int idx = customers.ToList().IndexOf(missed);
-            if (idx >= 0 && idx < customers.Count && customers[idx].TicketSpot)
+
+            // ---- 2. Customer 1 arrives on Day 1 + back-counter Drink Catalogue
+            yield return WaitForCustomerAtBar();
+            int c1 = game.Current;
+            var colaLantern = Recipes.All.First(r => r.Name == "Cola Lantern");
+            SetOrder(c1, colaLantern.ToOrder(12));
+            game.Say(c1, "Evening! I'd like a <color=#FFE699><b>Cola Lantern</b></color>.", GameVisuals.Ink, 7f);
+
+            Caption("Day 1: each customer orders one of today's named drinks from the 99-recipe catalogue");
+            FromEye(HeadOf(customers[c1]), 0.85f);
+            yield return Wait(2.8f);
+            if (customers[c1].TicketSpot)
             {
-                var ticketAt = customers[idx].TicketSpot.position;
-                FromEye(new Bounds(ticketAt + Vector3.up * 0.1f, new Vector3(0.3f, 0.3f, 0.1f)), 0.8f);
+                var ticketAt = customers[c1].TicketSpot.position;
+                FromEye(new Bounds(ticketAt + Vector3.up * 0.08f, new Vector3(0.32f, 0.28f, 0.1f)), 0.78f);
+                yield return Wait(2.8f);
+            }
+
+            if (cat)
+            {
+                Caption("Turn around to the paged Drink Catalogue — press Order to jump straight to their recipe");
+                LookAtBoard(cat.transform, 0.95f, 0.16f, 52f, 2.2f);
+                yield return Wait(1.8f);
+                cat.NextSection();
+                yield return Wait(1.0f);
+                LookAtBoard(cat.transform, 0.68f, 0.02f, 44f, 2.2f);
+                yield return Wait(0.8f);
+                cat.JumpToCurrentOrder();
                 yield return Wait(3.0f);
             }
 
-            Caption("End-of-drink adjustment on the panel: 2 points for a layered drink (+1 Sweet, +1 Sour)");
+            // ---- 3. Customer 1: Cola Lantern (Whiskey + Cola, capped shake, ice, cherry -> 0 penalties, 100% tip)
+            Caption("Cola Lantern: pour Whiskey + Cola into the Shake Mixer");
+            CounterShot((shaker.CenterWorld + fillSpot) * 0.5f, 0.55f, 0.62f, 0.06f, 52f);
+            yield return SetDown(rocks, fillSpot, 0.65f);
+            yield return Pour(whiskey, shaker);
+            yield return Home(whiskey, 0.55f);
+            yield return Pour(cola, shaker);
+            yield return Home(cola, 0.55f);
+
+            Caption("Snap the cap onto the Shake Mixer and shake");
+            CounterShot(shaker.CenterWorld, 0.45f, 0.48f, 0.04f, 46f);
+            yield return CapOn(cap, shaker);
+            yield return Wait(0.35f);
+            yield return Shake(shaker, 1.4f);
+            yield return Home(shaker, 0.35f);
+            yield return CapOff(cap);
+
+            Caption("Pour the mixed drink into the Rocks glass, add ice and a Cherry garnish");
+            CounterShot((shaker.CenterWorld + rocks.CenterWorld) * 0.5f, 0.5f, 0.55f, 0f, 48f);
+            yield return Pour(shaker, rocks);
+            yield return Home(shaker, 0.5f);
+
+            var well = GameVisuals.WorldBounds(scoop.IceWell);
+            Vector3 ScoopTo(Vector3 p) => scoop.transform.position + (p - scoop.GetComponent<Renderer>().bounds.center);
+            CounterShot((well.center + rocks.CenterWorld) * 0.5f, 0.52f, 0.65f, -0.05f, 52f);
+            yield return Move(scoop, ScoopTo(well.center + Vector3.up * 0.12f), scoop.transform.rotation, 0.6f);
+            yield return Move(scoop, ScoopTo(well.center), scoop.transform.rotation, 0.3f, 0f);
+            yield return Wait(0.45f);
+            yield return Move(scoop, ScoopTo(well.center + Vector3.up * 0.14f), scoop.transform.rotation, 0.3f, 0f);
+            yield return Move(scoop, ScoopTo(rocks.OpeningWorld + Vector3.up * 0.03f), scoop.transform.rotation, 0.7f);
+            yield return Wait(0.7f);
+            yield return Home(scoop, 0.55f);
+
+            yield return Move(cherry, rocks.OpeningWorld + Vector3.up * 0.04f, cherry.transform.rotation, 0.7f);
+            rocks.AttachGarnish(cherry);
+            yield return Wait(0.7f);
+
+            Caption("Snap onto the coaster, check the Serve Panel, and ring the bell to serve");
             var panel = station.Panel;
-            Shot(panel.position - panel.forward * 0.55f + Vector3.up * 0.12f, panel.position, 45f);
-            yield return Wait(1.5f);
-            station.AdjustSweet(+1);
-            yield return Wait(1.0f);
-            station.AdjustSour(+1);
+            CounterShot((serve + (panel ? panel.position : serve)) * 0.5f, 0.58f, 0.45f, 0.08f, 52f);
+            yield return Move(rocks, serve + Vector3.up * 0.1f, Upright(rocks), 0.75f);
+            station.TrySnap(rocks);
             yield return Wait(1.5f);
             yield return Ring();
-            yield return Wait(0.3f);
-            Caption("Now it matches the order");
-            FromEye(HeadOf(customers[1]), 0.8f);
-            yield return Wait(4.5f);
+            yield return Wait(0.4f);
+            Debug.Log($"[Moonlit] Demo c1 after serve: served={game.ServedCount} money={game.Money}");
+            Caption("0 penalties pays 100% of the tip (+12 coins) and advances their story");
+            FromEye(HeadOf(customers[c1]), 0.8f);
+            yield return Wait(4.2f);
 
-            // ---- 5. reset
-            Caption("Things get messy...");
-            Shot(eye + Vector3.up * 0.2f - fwd * 0.3f, serve + Vector3.up * 0.1f, 70f, 1.5f);
+            // ---- 4. Customer 2: Layered drink, refusal (3+ penalties), additive layering, and 1-penalty 75% pay
+            Caption("Next customer walks in on Day 1");
+            Shot(eye, serve + fwd * 1.1f + Vector3.up * 0.25f, 60f, 1.4f);
+            yield return WaitForCustomerAtBar(avoidSeat: c1);
+            int c2 = game.Current;
+            var bourbonBloom = Recipes.All.First(r => r.Name == "Bourbon Bloom");
+            SetOrder(c2, bourbonBloom.ToOrder(12));
+            game.Say(c2, "Hello! Could I get a <color=#FFE699><b>Bourbon Bloom</b></color>?", GameVisuals.Ink, 7f);
+
+            Caption("Layered order: Bourbon Bloom — two distinct layers add their stats together");
+            FromEye(HeadOf(customers[c2]), 0.85f);
+            yield return Wait(2.4f);
+            if (customers[c2].TicketSpot)
+            {
+                var ticketAt = customers[c2].TicketSpot.position;
+                FromEye(new Bounds(ticketAt + Vector3.up * 0.08f, new Vector3(0.32f, 0.28f, 0.1f)), 0.78f);
+                yield return Wait(2.4f);
+            }
+
+            Caption("Layer 1: Bourbon + Tonic Water (same density -> stir with the bar spoon)");
+            CounterShot((cup.CenterWorld + fillSpot) * 0.5f, 0.52f, 0.58f, -0.04f, 50f);
+            yield return SetDown(highball, fillSpot, 0.65f);
+            yield return Pour(bourbon, cup);
+            yield return Home(bourbon, 0.5f);
+            yield return Pour(tonic, cup);
+            yield return Home(tonic, 0.5f);
+            yield return Stir(cup, 2.0f);
+
+            Caption("Pouring the same drink twice adds no extra stats — each unique drink counts once");
+            CounterShot((cup.CenterWorld + highball.CenterWorld) * 0.5f, 0.48f, 0.52f, -0.02f, 48f);
+            yield return Pour(cup, highball, 2);
+            yield return Home(cup, 0.5f);
+
+            Caption("Serve too early (3+ penalties): the customer refuses it, pays 0, and gives a tip");
+            CounterShot(serve, 0.55f, 0.48f, 0.06f, 50f);
+            yield return Move(highball, serve + Vector3.up * 0.1f, Upright(highball), 0.7f);
+            station.TrySnap(highball);
             yield return Wait(0.8f);
-            var rng = new System.Random(7);
-            foreach (var c in new Component[] { whiskey, cola, tonic, shaker, cup, highball, rocks })
-            {
-                if (!c.TryGetComponent<Rigidbody>(out var rb)) continue;
-                rb.isKinematic = false;
-                rb.constraints = RigidbodyConstraints.None;
-                rb.linearVelocity = fwd * (float)(rng.NextDouble() * 1.5 + 0.5) + Vector3.up * 1.5f + right * (float)(rng.NextDouble() * 2 - 1);
-                rb.angularVelocity = new Vector3((float)rng.NextDouble() * 6, (float)rng.NextDouble() * 6, (float)rng.NextDouble() * 6);
-                yield return Wait(0.15f);
-            }
-            yield return Wait(1.8f);
-            var reset = game.ResetButtonObject;
-            Caption("...so the big red DO NOT PUSH button puts every prop back where it started");
-            if (reset)
-            {
-                CounterShot(reset.position, 0.45f, 0.5f, 0f, 50f);
-                yield return Wait(2.0f);
-                game.ResetAllProps();
-                yield return Wait(0.3f);
-            }
-            Shot(eye + Vector3.up * 0.2f - fwd * 0.3f, serve + Vector3.up * 0.1f, 70f, 1.5f);
-            yield return Wait(3.0f);
+            yield return Ring();
+            yield return Wait(0.4f);
+            Debug.Log($"[Moonlit] Demo c2 after early serve (expect refused): served={game.ServedCount} money={game.Money}");
+            FromEye(HeadOf(customers[c2]), 0.8f);
+            yield return Wait(3.4f);
 
-            // ---- 6. the menu board
-            var rules = game.MenuBoardText;
-            if (rules)
+            Caption("Layer 2: Bourbon + Orange Peel (shaken in the Stir Cup) sums on top for +3 / +2 / +1");
+            CounterShot((cup.CenterWorld + serve) * 0.5f, 0.54f, 0.58f, 0.02f, 52f);
+            yield return Pour(bourbon, cup);
+            yield return Home(bourbon, 0.5f);
+            yield return Pour(orangePeel, cup);
+            yield return Home(orangePeel, 0.5f);
+            yield return Shake(cup, 1.2f);
+            yield return Pour(cup, highball, 1);
+            yield return Home(cup, 0.5f);
+
+            Caption("Add Ice, skip the Lemon garnish (1 penalty), and check the Serve Panel");
+            CounterShot((well.center + serve) * 0.5f, 0.54f, 0.62f, -0.04f, 52f);
+            yield return Move(scoop, ScoopTo(well.center + Vector3.up * 0.12f), scoop.transform.rotation, 0.55f);
+            yield return Move(scoop, ScoopTo(well.center), scoop.transform.rotation, 0.28f, 0f);
+            yield return Wait(0.4f);
+            yield return Move(scoop, ScoopTo(well.center + Vector3.up * 0.14f), scoop.transform.rotation, 0.28f, 0f);
+            yield return Move(scoop, ScoopTo(highball.OpeningWorld + Vector3.up * 0.03f), scoop.transform.rotation, 0.65f);
+            yield return Wait(0.6f);
+            yield return Home(scoop, 0.5f);
+
+            if (panel)
             {
-                // the text faces its local -Z
-                Caption("How to play, on the menu board, now readable");
-                var r = rules;
-                Cut(r.position - r.forward * 1.5f, r.position, 42f);
-                yield return Wait(5.5f);
+                LookAtBoard(panel, 0.62f, 0.04f, 44f, 2.0f);
+                yield return Wait(1.5f);
+            }
+            yield return Ring();
+            yield return Wait(0.4f);
+            Debug.Log($"[Moonlit] Demo c2 after 1-penalty serve (expect +9 -> 21): served={game.ServedCount} money={game.Money}");
+
+            Caption("1 penalty still passes and pays 75% of the tip (+9 coins)");
+            FromEye(HeadOf(customers[c2]), 0.8f);
+            yield return Wait(3.8f);
+
+            if (panel)
+            {
+                Caption("Serve Panel tracks the Day, Coins, and Drinks Served with crisp TMP icons");
+                LookAtBoard(panel, 0.58f, 0.03f, 42f, 2.0f);
+                yield return Wait(3.0f);
             }
 
-            // ---- 7. the end
-            Caption("Moonlit Tails · Week 2");
-            Shot(high, player + fwd * 2.5f - right * 0.5f, 62f, 0.6f);
-            yield return Wait(4.0f);
+            // ---- 5. Closing wide shot
+            Caption("Moonlit Tails · Milestone 4");
+            Vector3 high = player - fwd * 1.1f + right * 2.8f + Vector3.up * 2.4f;
+            Shot(high, player + fwd * 1.2f + Vector3.up * 0.6f, 58f, 0.9f);
+            yield return Wait(3.5f);
             Finish();
         }
     }
