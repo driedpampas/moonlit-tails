@@ -64,15 +64,18 @@ AI was used for:
 - the automated tests, the builds and the docs
 
 ## Milestone 4 (Nov 24 – Nov 30, 2026)
+- Named drink catalogue (99 recipes: 4 character signatures + 95 daily recipes from the recipe worksheet) and an interactive VR paged **Drink Catalogue** board at the bar with poke buttons (`< Prev`, `Next >`, `Section`, and `Order` to jump straight to the active customer's drink) plus an ingredient reference chart
+- Customers now order named drinks from the catalogue, with drink names and coin tips shown on tickets and in dialogue
 - Penalty-based serving: drinks no longer need to match an order exactly. Every point a taste stat is off costs 1 penalty, plus 1 each for the wrong method (mixed or layered), wrong glass, missing Cold, or wrong garnish; unrequested extras cost nothing ([rules](Docs/DRINK_GAME.md#penalties-and-pay))
-- Customer pay and tips: each order rolls a random tip (8–15 coins, configurable with the payout percentages in the Inspector). 0 penalties pay 100%, 1 pays 75%, and 2 pay 25% (rounded to the nearest coin); at 3 or more the customer refuses the drink and keeps waiting. The serve panel shows coins earned tonight
+- Customer pay and tips: each order rolls a random tip (8–15 coins, configurable with the payout percentages in the Inspector). 0 penalties pay 100%, 1 pays 75%, and 2 pay 25% (rounded to the nearest coin); at 3 or more the customer refuses the drink and keeps waiting
+- Serve Panel UI overhaul: added a framed slate backdrop, always-visible Coins counter, and clear payout/penalty feedback on both the Serve Panel and customer speech bubbles
 - Additive layered scoring: layered drinks now sum the stats of each distinct drink in the glass once instead of taking the average × 1.5, so repeating the same drink adds nothing
 - Layered orders can now ask for up to three different drinks, and taste bars scale to ±12 to fit the higher stats
-- Updated drink docs, Ember's Spirit Order stats, unit tests, and the headless Play Smoke Test
+- Updated drink docs, Ember's Spirit Order stats, unit tests (317/317), and the headless Play Smoke Test (70/70)
 
 AI was used for:
-- implementing the penalty, pay, and additive layering rules
-- code review, automated tests, and updating the docs
+- implementing the recipe catalogue, VR paged board, penalty/pay system, and additive layering rules
+- Serve Panel UI fixes, code review, automated tests, and updating the docs
 
 ## What's here
 | Folder | What |

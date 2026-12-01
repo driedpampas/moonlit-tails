@@ -13,7 +13,7 @@ The front counter is laid out in the order you work, left to right, so your hand
 - **ice** on the front left: the ice well, with the scoop lying on it;
 - **mixing** in the middle, on the bar mat: the Stir Cup on its left; the Shake Mixer on its right, with its cap standing in front of it; the bar spoon along the front edge;
 - **garnish** on the front right: the garnish tray;
-- **serve** further forward, in front of the customer: the coaster, the bell and the panel;
+- **serve** further forward, in front of the customer: the coaster, the bell, the **Serve Panel** on your right, and the paged **Drink Catalogue** on your left (browse all 99 named drinks and ingredient stats, or poke **Order** to jump straight to the active customer's drink);
 - on your left: the glasses, one of each kind (the spare copies are on the old stand at the far left);
 - on your right: the ingredients, in the order of the crafting guide (see [Ingredients](MENU_AND_CHARACTERS.md#ingredients)). Turn to face them and, left to right, there are four rows: the **base drinks** (Whiskey, Bourbon, Tequila), then the **bitter**, **sweet** and **sour** modifiers. Each row runs from nearest you to furthest in the guide's order, e.g. Tonic Water, Orange Peel, Espresso, Black Tea.
 
@@ -43,7 +43,7 @@ Nothing taller than the Stir Cup (22 cm) stands between you and the customer.
    - Every difference from the order is a **penalty point** (see [Penalties and pay](#penalties-and-pay)).
    - Fewer than 3 penalties: the customer pays (all of their tip, 75% with 1 penalty, 25% with 2), says what was off if anything, tells the next line of their story, then leaves.
    - 3 or more: they won't take it. They say what's off, their ticket shows a tip, and they wait for another try. The drink stays in the glass.
-   - The panel shows the coins earned tonight while no glass is on the coaster.
+   - The panel shows the coins earned tonight at all times, plus the payout and any penalties right after serving.
 
 **Putting things back.** Every prop has a home spot. While you hold it close to that spot, a **white ring** shows there: let go and it snaps into place. Whatever is in your hand passes through everything else, so it can't knock other props over.
 
@@ -96,7 +96,8 @@ The +/− adjustment panel stays, so you can still fix a stat before serving. Th
 | `Unity/Assets/MoonlitTails/Scripts/Drinks/` | The rules as plain C# with no Unity dependency: ingredients, mixing, layering, glasses, adjustments, order checking and the order generator. |
 | `Unity/Assets/MoonlitTails/Scripts/Runtime/Gameplay/` | The VR side: pouring, containers, the stir spoon, ice, garnish, the serve station, orders and labels. |
 | `Gameplay/DrinkGame.cs` | The night at the bar: customers coming and going, orders, tickets, serving, and the reset. It's on the `Drink Game` object in the scene, where the customers, their **Walk Path**, the serve panel, the reset button and the chalkboard text are set. The walk path is a list of markers from the door to the bar (`MK_Spawn_L`, `MK_Queue_L1`, `MK_CustomerApproach`, `MK_CustomerSpot_C`): move a marker or add one to change the way in. Walk speed, the bob, and the waits are fields next to it. The rules sign on the back wall is just a prefab in the scene; no script uses it. |
-| `Gameplay/ServeStation.cs` | The serve coaster and its panel (`Prefabs/UI/ServePanel.prefab`): the coaster snap, the taste readout, the adjustment buttons, Serve, the bell, and the coins earned. |
+| `Gameplay/ServeStation.cs` | The serve coaster and its panel (`Prefabs/UI/ServePanel.prefab`): the coaster snap, the taste readout, the adjustment buttons, Serve, the bell, the always-visible coins counter, and serve result/penalty feedback. |
+| `Gameplay/DrinkCatalogue.cs` | The paged in-world Drink Catalogue board (`Prefabs/UI/DrinkCatalogue.prefab`): browse the 4 character signatures, 95 daily recipes (`Scripts/Drinks/Recipes.cs`), and ingredient stats with poke buttons, or jump straight to the current customer's order. |
 | `Prefabs/UI/` | The serve panel and the rules sign, and their flat-colour materials. The reset button and the chalkboard text are plain objects under `Drink Game` in the scene. |
 | The prop prefabs (`Environment/Bar/Prefabs/Props`) | **What each prop is**: the ingredient on each bottle's *Ingredient Source*, the kind, name and length on each glass's *Drink Container*, the colour on each *Garnish*. |
 | `Data/Customers/` | What each customer says, one *Customer Profile* asset each. **This is placeholder writing** for the old placeholder customers: replace it with the real characters in [Docs/Characters](Characters/). |

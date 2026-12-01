@@ -19,6 +19,8 @@ namespace MoonlitTails.Drinks
     /// <summary>What the customer asked for. Every point a stat is off, and every requested extra that's missing, is a penalty (see <see cref="PayRules"/>).</summary>
     public sealed class DrinkOrder
     {
+        /// <summary>Optional drink name from the catalogue (e.g. "Copper Spark"), or null for an unnamed custom order.</summary>
+        public string Name;
         public Taste Target;
         public PrepMethod Method;
         /// <summary>Exact glass variant (name), or null if any will do.</summary>

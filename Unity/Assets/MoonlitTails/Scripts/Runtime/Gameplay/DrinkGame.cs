@@ -87,6 +87,7 @@ namespace MoonlitTails.Gameplay
         public PayRules Pay => pay;
         /// <summary>The customer in the bar (an index into <see cref="Seats"/>), or -1 between customers.</summary>
         public int Current { get; private set; } = -1;
+        public DrinkOrder CurrentOrder => Current >= 0 && Current < states.Count ? states[Current].Order : null;
         public Visit Phase { get; private set; }
         public ServeStation Station => serve;
         public Transform PlayerSpot => playerSpot;
@@ -237,7 +238,8 @@ namespace MoonlitTails.Gameplay
             order.Tip = pay.RollTip(rng);
             c.Order = order;
             c.Missed = false;
-            Say(Current, Pick(c.Profile.greetings), GameVisuals.Ink, 6f);
+            string ask = string.IsNullOrEmpty(order.Name) ? "" : $"\n<color=#FFE699>I'd like a <b>{order.Name}</b>.</color>";
+            Say(Current, Pick(c.Profile.greetings) + ask, GameVisuals.Ink, 7f);
             ShowTicket(Current);
         }
 
@@ -281,8 +283,10 @@ namespace MoonlitTails.Gameplay
             var extras = new List<string> { o.Method.ToString(), o.GlassVariant };
             if (o.Cold) extras.Add("Cold");
             if (o.Color != null) extras.Add(o.Color + " garnish");
+            string tipLine = o.Tip > 0 ? $"  <color=#FFD966>{o.Tip} coins</color>" : "";
+            string drinkName = string.IsNullOrEmpty(o.Name) ? "" : $"\n<color=#FFE699><b>{o.Name}</b></color>";
             string hint = c.Missed ? $"\n<size=60%><color=#BFE3FF>Tip: {o.Hint}</color></size>" : "";
-            c.Ticket.SetTitle($"<b>{c.DisplayName}</b>\n<size=75%>{string.Join(" · ", extras)}</size>{hint}");
+            c.Ticket.SetTitle($"<b>{c.DisplayName}</b>{tipLine}{drinkName}\n<size=75%>{string.Join(" · ", extras)}</size>{hint}");
             c.Ticket.ShowBars(o.Target);
         }
 
@@ -310,7 +314,8 @@ namespace MoonlitTails.Gameplay
 
             var c = states[best];
             var miss = Finishing.Check(c.Order, drink);
-            string what = miss == Mismatch.None ? "" : "\n<size=80%>" + Explain(c.Order, drink, miss) + "</size>";
+            string detail = miss == Mismatch.None ? "" : Explain(c.Order, drink, miss);
+            string what = string.IsNullOrEmpty(detail) ? "" : "\n<size=80%>" + detail + "</size>";
             string points = penalties == 1 ? "1 penalty" : $"{penalties} penalties";
             if (pay.Accepts(penalties))
             {
@@ -319,19 +324,23 @@ namespace MoonlitTails.Gameplay
                 Money += coins;
                 var story = c.Profile.story;
                 string line = c.StoryIndex < story.Length ? story[c.StoryIndex++] : c.Profile.storyDone;
-                string reaction = penalties == 0 ? Pick(c.Profile.thanks) : "Close enough — I'll take it.";
+                string reaction = penalties == 0
+                    ? $"{Pick(c.Profile.thanks)} <color=#FFD966>+{coins} coins</color>"
+                    : $"Close enough — I'll take it. <color=#FFD966>+{coins} coins</color> <size=80%>({points})</size>";
                 Say(best, reaction + what + "\n<size=85%>" + line + "</size>", GameVisuals.Good, 10f);
                 c.Order = null;
                 if (best == Current && Phase == Visit.AtBar) { Phase = Visit.Served; phaseUntil = Time.time + leaveDelay; }
                 ShowTicket(best);
-                summary = penalties == 0 ? $"{c.DisplayName} loved it! +{coins} coins" : $"{c.DisplayName} took it: +{coins} coins ({points})";
+                summary = penalties == 0
+                    ? $"{c.DisplayName} loved it! +{coins} coins"
+                    : $"{c.DisplayName} took it: +{coins} coins ({points})\n<size=75%>{detail}</size>";
                 return true;
             }
 
             c.Missed = true;
-            Say(best, Pick(c.Profile.wrong) + what, GameVisuals.Bad, 8f);
+            Say(best, Pick(c.Profile.wrong) + $"\n<size=80%>{points}: {detail}</size>", GameVisuals.Bad, 8f);
             ShowTicket(best);
-            summary = $"{c.DisplayName} won't take it ({points})";
+            summary = $"{c.DisplayName} refused it ({points})\n<size=75%>{detail}</size>";
             return false;
         }
 
