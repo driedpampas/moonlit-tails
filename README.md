@@ -65,7 +65,8 @@ AI was used for:
 
 ## Milestone 4 (Nov 24 – Nov 30, 2026)
 
-Currently the changes are on the [penalty-pay](https://github.com/driedpampas/moonlit-tails/tree/penalty-pay) branch.
+Currently the changes are on the [penalty-pay](https://github.com/driedpampas/moonlit-tails/tree/penalty-pay) branch.  
+Watch the [demo video](https://youtu.be/q6-soeoxazU) (Youtube)
 
 - Named drink catalogue (99 recipes: 4 character signatures + 95 daily recipes from the recipe worksheet) and an interactive VR paged **Drink Catalogue** board at the bar with poke buttons (`< Prev`, `Next >`, `Section`, and `Order` to jump straight to the active customer's drink) plus an ingredient reference chart
 - Customers now order named drinks from the catalogue, with drink names and coin tips shown on tickets and in dialogue
