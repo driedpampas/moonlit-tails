@@ -126,10 +126,11 @@ namespace MoonlitTails.Gameplay
                 Bounds local;
                 if (r.TryGetComponent<TMP_Text>(out var text))
                 {
-                    if (string.IsNullOrEmpty(text.text)) continue;
+                    if (string.IsNullOrEmpty(text.text)) { text.ForceMeshUpdate(); continue; }
                     text.ForceMeshUpdate();
                     local = text.textBounds;
                 }
+                else if (r.TryGetComponent<TMP_SubMesh>(out _)) continue;   // inline sprite submesh is already inside its parent TMP_Text bounds
                 else if (r.TryGetComponent<MeshFilter>(out var mesh) && mesh.sharedMesh) local = mesh.sharedMesh.bounds;
                 else continue;
                 if (local.size.x <= 0f) continue;
