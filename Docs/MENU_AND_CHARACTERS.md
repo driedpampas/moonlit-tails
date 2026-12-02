@@ -33,10 +33,10 @@ Every ingredient has three taste stats: Bitter, Sweet and Sour. One pour is 1 un
 A recipe starts as a base plus one modifier: 3 × 12 = 36 recipes. Stir when both have the same density (their highest stat), shake when they don't. Every recipe below can then be:
 
 - served **mixed** from the Shake Mixer, with 1 adjustment point at the end;
-- **layered** from the Stir Cup, scoring the per-unit average × 1.5 rounded up, with 2 adjustment points at the end;
+- **layered** from the Stir Cup, scoring the sum of every different drink in the glass (each counted once), with 2 adjustment points at the end;
 - extended with more modifiers, as long as it fits the glass.
 
-Customer orders are made from these recipes, so every order can be made.
+The full named recipe catalogue lives in `Scripts/Drinks/Recipes.cs` (**99 drinks**: the 4 character signatures below plus 95 daily recipes grouped by Days 1–5) and can be browsed in-game on the paged **Drink Catalogue** board behind you on the back counter under the How To Play sign. Customer orders pick from that day's catalogue recipes, so every order has a name and a verified recipe.
 
 ### Whiskey
 
@@ -113,11 +113,11 @@ Each quest is answered with the next drink you serve after the question. Its hig
 
 ### In the game right now
 
-The scene has five **placeholder** customers, with made-up lines in their profile assets (`Assets/MoonlitTails/Data/Customers`): Kintsu, "Fox" (model `Character03`), "Guest" (model `Character02`), "Skunk" (model `Character04`) and "Wolf" (model `Character05`). They come in one at a time, in a random order. They'll be replaced by the characters above. Until then:
+The scene has five **placeholder** customers, with made-up lines in their profile assets (`Assets/MoonlitTails/Data/Customers`): Kintsu, "Fox" (model `Character03`), "Guest" (model `Character02`), "Skunk" (model `Character04`) and "Wolf" (model `Character05`). They come in one at a time in each day's configured order (Days 1–5 on `Drink Game`). They'll be replaced by the characters above. Until then:
 
 - Which 3D model belongs to which character isn't decided yet.
-- Customers order random drinks from the recipes above, not their usual.
-- There's no gift, reaction or quest system yet: a right drink just plays the next story line.
+- Each day all five customers visit once and order one of that day's named drinks from the 99-drink catalogue (no drink twice in a day, with a day-summary card between days), though drinks and placeholder dialogue aren't tied to the four character sheets above yet.
+- Save/load, scripted character dialogue, gifts/quests, audio, and a debug day-select menu aren't built yet: an accepted drink pays coins and plays the customer's next placeholder story line.
 
 ## Their drinks
 
@@ -126,7 +126,7 @@ Each character's usual, made only from the ingredients above, so every one can b
 | Drink | For | Recipe, in pouring order | Taste (Bitter / Sweet / Sour) | Served |
 |---|---|---|---|---|
 | **Neon Storm** | [Sabre](Characters/Sabre.md) | Whiskey, Espresso (shake), Cola (shake) | +4 / +1 / 0 | Mixed, Mug, Cold, Cherry |
-| **Spirit Order** | [Ember](Characters/Ember.md) | Layer 1: Bourbon, Grenadine (shake). Layer 2: Bourbon, Dark Caramel (shake). | −1 / +6 / 0 | Layered, Coupe, Cherry |
+| **Spirit Order** | [Ember](Characters/Ember.md) | Layer 1: Bourbon, Grenadine (shake). Layer 2: Bourbon, Dark Caramel (shake). | −2 / +7 / −1 | Layered, Coupe, Cherry |
 | **Golden Standard** | [Vex](Characters/Vex.md) | Tequila, Lime Juice (stir), Orange Peel (stir), Syrup (shake) | +2 / +1 / +3 | Mixed, Martini, Cold, Orange |
 | **Cozy Cup** | [Cloudy](Characters/Cloudy.md) | Bourbon, Dark Caramel (shake), Syrup (shake) | 0 / +4 / −1 | Mixed, Mug, Mint |
 

@@ -26,7 +26,7 @@ From the team's character sheet. Lines in quotes are her actual words. Back to [
 ## Drinks
 **Her usual: Spirit Order.** Two layers in a stemmed glass: a red one like cranberry and strawberry, and a dark caramel one where the chocolate was.
 - **Recipe:** two prepared drinks, layered. Bottom: Bourbon, then Grenadine (shake). Top: Bourbon, then Dark Caramel (shake). One pour of each.
-- **Taste:** Bitter −1, Sweet +6, Sour 0.
+- **Taste:** Bitter −2, Sweet +7, Sour −1.
 - **Served:** layered, in a Coupe, with a Cherry. Not cold.
 - **Loves:** tiny particles and vibrant colours: layered drinks and a garnish.
 - **Hates:** plain water (Tonic Water is the closest) and anything with Bitter above 0.

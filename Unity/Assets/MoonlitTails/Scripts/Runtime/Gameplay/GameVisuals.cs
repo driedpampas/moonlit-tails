@@ -19,6 +19,11 @@ namespace MoonlitTails.Gameplay
         public static readonly Color Bad = new Color(1f, 0.55f, 0.5f);
         public static readonly Color Ink = new Color(1f, 0.97f, 0.9f);
 
+        // Icons for any TextMeshPro text, from the sprite asset "TextMesh Pro/Resources/Sprite Assets/MoonlitIcons"
+        public const string CoinIcon = "<sprite=\"MoonlitIcons\" name=\"coin\">";
+        public const string GlassIcon = "<sprite=\"MoonlitIcons\" name=\"glass\">";
+        public const string MoonIcon = "<sprite=\"MoonlitIcons\" name=\"moon\">";
+
         /// <summary>
         /// A shared unlit material in one colour: a copy of <c>Resources/Moonlit/FlatUnlit.mat</c> (URP Unlit), so the
         /// shader is always in builds. One material per colour, rounded to 1/32 per channel so near-equal liquid colours

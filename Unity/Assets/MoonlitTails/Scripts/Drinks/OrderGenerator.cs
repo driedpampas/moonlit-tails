@@ -20,13 +20,19 @@ namespace MoonlitTails.Drinks
     {
         public sealed class Settings
         {
-            /// <summary>Chance an order is layered instead of mixed.</summary>
+            /// <summary>When true, pick named recipes from <see cref="Recipes.All"/> matching the bar's glasses and garnishes.</summary>
+            public bool UseCatalog = true;
+            /// <summary>Only that day's recipes (1–5, the recipe list's days); 0 = any day.</summary>
+            public int Day;
+            /// <summary>Recipe names not to pick again (already ordered today), unless nothing else is left.</summary>
+            public ICollection<string> Exclude;
+            /// <summary>Chance an order is layered instead of mixed (procedural fallback).</summary>
             public double LayeredChance = 0.4;
-            /// <summary>Chance the target is nudged so the end-of-drink stat adjustment is needed.</summary>
+            /// <summary>Chance the target is nudged so the end-of-drink stat adjustment is needed (procedural fallback).</summary>
             public double NeedsAdjustmentChance = 0.3;
             public double ColdChance = 0.5;
             public double GarnishChance = 0.5;
-            /// <summary>Most modifiers in a mixed order.</summary>
+            /// <summary>Most modifiers in a mixed order (procedural fallback).</summary>
             public int MaxMixModifiers = 2;
         }
 
@@ -42,6 +48,26 @@ namespace MoonlitTails.Drinks
             result = null;
             s = s ?? new Settings();
             if (glasses == null || glasses.Count == 0) return false;
+
+            if (s.UseCatalog)
+            {
+                var catalog = Recipes.Matching(glasses, garnishColors);
+                if (s.Day > 0)
+                {
+                    var today = catalog.FindAll(r => r.Day == s.Day);
+                    if (today.Count > 0) catalog = today;
+                }
+                if (s.Exclude != null && s.Exclude.Count > 0)
+                {
+                    var fresh = catalog.FindAll(r => !s.Exclude.Contains(r.Name));
+                    if (fresh.Count > 0) catalog = fresh;
+                }
+                if (catalog.Count > 0)
+                {
+                    result = catalog[rng.Next(catalog.Count)].ToOrder();
+                    return true;
+                }
+            }
 
             var order = rng.NextDouble() < s.LayeredChance ? MakeLayered(rng, glasses) : null;
             if (order == null) order = MakeMixed(rng, glasses, s);
@@ -110,10 +136,14 @@ namespace MoonlitTails.Drinks
             var glass = fits[rng.Next(fits.Count)];
             int cap = Glass.Capacity(glass.Length);
 
-            // patterns that a prepared drink (2 units) can fill: A,B or A,A,B or A,B,A or A,B,B
-            var patterns = new List<Liquid[]> { new[] { a, b2 } };
-            if (cap >= 3) { patterns.Add(new[] { a, a, b2 }); patterns.Add(new[] { a, b2, a }); patterns.Add(new[] { a, b2, b2 }); }
-            var pours = patterns[rng.Next(patterns.Count)];
+            // A,B, or A,B,C in a glass that fits three: each different drink adds its whole stats, so a third drink
+            // makes a bigger order (pouring a drink that's already in the glass again would add nothing)
+            var pours = new[] { a, b2 };
+            if (cap >= 3 && rng.Next(2) == 0)
+            {
+                var thirds = drinks.Where(d => d.RecipeKey != a.RecipeKey && d.RecipeKey != b2.RecipeKey && Layering.Holds(b2.Stats, d.Stats)).ToList();
+                if (thirds.Count > 0) pours = new[] { a, b2, thirds[rng.Next(thirds.Count)] };
+            }
 
             var result = Layering.Resolve(pours, glass.Length);
             return new DrinkOrder

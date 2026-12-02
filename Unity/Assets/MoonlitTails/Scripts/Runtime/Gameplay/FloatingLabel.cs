@@ -126,10 +126,11 @@ namespace MoonlitTails.Gameplay
                 Bounds local;
                 if (r.TryGetComponent<TMP_Text>(out var text))
                 {
-                    if (string.IsNullOrEmpty(text.text)) continue;
+                    if (string.IsNullOrEmpty(text.text)) { text.ForceMeshUpdate(); continue; }
                     text.ForceMeshUpdate();
                     local = text.textBounds;
                 }
+                else if (r.TryGetComponent<TMP_SubMesh>(out _)) continue;   // inline sprite submesh is already inside its parent TMP_Text bounds
                 else if (r.TryGetComponent<MeshFilter>(out var mesh) && mesh.sharedMesh) local = mesh.sharedMesh.bounds;
                 else continue;
                 if (local.size.x <= 0f) continue;
@@ -173,7 +174,7 @@ namespace MoonlitTails.Gameplay
     [Serializable]
     public class StatBarsView
     {
-        public const int Range = 8;   // a bar is full at +/- this many points
+        public const int Range = 12;   // a bar is full at +/- this many points
 
         public GameObject root;
         public float width = 0.12f;

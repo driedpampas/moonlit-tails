@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 
 namespace MoonlitTails.Drinks
@@ -17,7 +16,7 @@ namespace MoonlitTails.Drinks
     public readonly struct LayerResult
     {
         public readonly LayerStatus Status;
-        /// <summary>Final stats, rounded up (ceil). Zero unless Status is Ok.</summary>
+        /// <summary>Final stats (sum of each distinct uncollapsed drink). Zero unless Status is Ok.</summary>
         public readonly Taste Stats;
         /// <summary>For each pour, true if its layer collapsed (its stats counted as 0).</summary>
         public readonly IReadOnlyList<bool> Collapsed;
@@ -45,8 +44,9 @@ namespace MoonlitTails.Drinks
         /// <summary>
         /// Works out a layered drink from the pours, bottom to top. Each pour is 1 unit. The same drink poured
         /// again directly on itself just thickens that layer. Different touching drinks that don't hold collapse
-        /// when <see cref="CollapseEnabled"/> is true (only those two layers count as 0). The score is the per-unit
-        /// average of all pours, times 1.5, rounded up.
+        /// when <see cref="CollapseEnabled"/> is true (only those two layers count as 0). The score is the sum of
+        /// every different drink in the glass, each counted once (the team's rule, 29 Nov 2026): pouring a drink
+        /// that's already in the glass again, anywhere, adds nothing.
         /// </summary>
         public static LayerResult Resolve(IReadOnlyList<Liquid> pours, GlassLength glass)
         {
@@ -79,27 +79,16 @@ namespace MoonlitTails.Drinks
                 }
             }
 
-            int b = 0, sw = 0, so = 0;
+            var stats = Taste.Zero;
+            var counted = new HashSet<string>();
             var collapsed = new bool[pours.Count];
             for (int i = 0; i < pours.Count; i++)
             {
                 collapsed[i] = layerCollapsed[layerOf[i]];
-                if (collapsed[i]) continue;
-                b += pours[i].Stats.Bitter; sw += pours[i].Stats.Sweet; so += pours[i].Stats.Sour;
+                if (!collapsed[i] && counted.Add(pours[i].RecipeKey)) stats += pours[i].Stats;
             }
-
-            int n = pours.Count;
-            var stats = new Taste(Score(b, n), Score(sw, n), Score(so, n));
             return new LayerResult(LayerStatus.Ok, stats, collapsed);
         }
 
-        /// <summary>ceil(1.5 * sum / n) in whole numbers. "Round up" means toward +infinity, so -1.5 becomes -1.</summary>
-        public static int Score(int sum, int n) => CeilDiv(3 * sum, 2 * n);
-
-        public static int CeilDiv(int a, int b)
-        {
-            if (b <= 0) throw new ArgumentOutOfRangeException(nameof(b));
-            return a >= 0 ? (a + b - 1) / b : -(-a / b);
-        }
     }
 }

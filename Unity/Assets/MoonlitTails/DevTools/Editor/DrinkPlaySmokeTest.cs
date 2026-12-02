@@ -267,6 +267,27 @@ namespace MoonlitTails.EditorTools
                     first = game.Current;
                     Expect(first >= 0 && game.Phase == DrinkGame.Visit.AtBar && game.Seats[first].Order != null, "a customer walked in and ordered");
                     Expect(game.Seats.Count(c => c.Body.gameObject.activeSelf) == 1, "only the customer in the bar is switched on");
+                    var ord = game.Seats[first].Order;
+                    Expect(!string.IsNullOrEmpty(ord.Name) && Recipes.All.Any(r => r.Name == ord.Name), "the customer ordered a named drink from the catalogue");
+                    Expect(game.DayNumber == 1 && first == 0, "Day 1 starts with its first customer");
+                    Expect(Recipes.All.Any(r => r.Name == ord.Name && r.Day == 1), "on Day 1 they order a Day 1 drink");
+                    var cat = UnityEngine.Object.FindFirstObjectByType<DrinkCatalogue>();
+                    Expect(cat != null, "the Drink Catalogue board is in the scene");
+                    if (cat != null)
+                    {
+                        Expect(Press(cat.OrderButtonObject), "the catalogue Order button is a poke button");
+                        Expect(cat.BodyText.Contains(ord.Name), "pressing Order jumps the catalogue straight to the ordered drink");
+                    }
+                }),
+                (0.35f, "catalogue flip", () =>
+                {
+                    var cat = UnityEngine.Object.FindFirstObjectByType<DrinkCatalogue>();
+                    if (cat != null)
+                    {
+                        string beforeSec = cat.CurrentSectionName;
+                        Expect(Press(cat.SectionButtonObject), "the catalogue Section button is a poke button");
+                        Expect(cat.CurrentSectionName != beforeSec, "pressing Section switches catalogue tabs");
+                    }
                 }),
                 (0.2f, "serve", () =>
                 {
@@ -280,9 +301,11 @@ namespace MoonlitTails.EditorTools
                 }),
                 (0.1f, "ring", () =>
                 {
-                    int before = game.ServedCount;
+                    int before = game.ServedCount, coins = game.Money, tip = game.Seats[first].Order.Tip;
+                    Expect(tip >= game.Pay.minTip && tip <= game.Pay.maxTip, "the order comes with a random tip");
                     Expect(Press(station.Bell), "the bell is a button");
                     Expect(game.ServedCount == before + 1, "a correct drink is accepted");
+                    Expect(game.Money == coins + tip, "a perfect drink pays the whole tip");
                     Expect(highball.IsEmpty && !highball.Cold && highball.Garnish == null, "the served glass is emptied and sent home");
                     Expect(game.Seats[first].Order == null && game.Seats[first].StoryIndex == 1, "the customer tells the next story line");
                     Expect(game.Phase == DrinkGame.Visit.Served, "the served customer gets ready to leave");
@@ -312,11 +335,11 @@ namespace MoonlitTails.EditorTools
                 {
                     Place(cup, work + right);
                     Expect(rocks.Method == PrepMethod.Layered && rocks.Units == 2, "the Stir Cup pours one layer per tip");
-                    Expect(rocks.FinalStats == new Taste(3, 0, 0), "two layers of (2,0,0) score ceil(1.5 * 2) = 3");
+                    Expect(rocks.FinalStats == new Taste(2, 0, 0), "two layers of the same (2,0,0) drink count it once");
                     Expect(cup.IsEmpty, "the stir cup empties after its 2 units");
                     Expect(rocks.TryAdjust(new Taste(0, 1, 0), out _) && rocks.TryAdjust(new Taste(0, 0, 1), out _), "a layered drink gets 2 adjustment points");
                     Expect(!rocks.TryAdjust(new Taste(1, 0, 0), out _), "a third point is refused");
-                    Expect(rocks.FinalStats == new Taste(3, 1, 1), "adjusted stats");
+                    Expect(rocks.FinalStats == new Taste(2, 1, 1), "adjusted stats");
                 }),
                 (15f, "next customer", () =>
                 {
@@ -330,15 +353,25 @@ namespace MoonlitTails.EditorTools
                 }),
                 (0.3f, "ring wrong", () =>
                 {
-                    int before = game.ServedCount;
-                    Expect(Press(PanelButton(station, "Button Serve")), "the panel has a Serve button");
-                    Expect(game.ServedCount == before, "a wrong drink isn't accepted");
+                    int before = game.ServedCount, coins = game.Money;
+                    Expect(!PanelButton(station, "Button Serve"), "the panel has no Serve button: the bell serves");
+                    Expect(Press(station.Bell), "the bell serves the wrong drink too");
+                    Expect(game.ServedCount == before, "a drink with too many penalties isn't accepted");
+                    Expect(game.Money == coins, "a refused drink pays nothing");
                     Expect(game.Seats.Any(c => c.Missed), "the customer's ticket now shows a tip");
                     Expect(!rocks.IsEmpty, "a refused drink stays in the glass");
                     Expect(game.Phase == DrinkGame.Visit.AtBar && game.Seats[game.Current].Order != null, "the customer stays and still wants their drink");
                 }),
                 (0.1f, "dump", () => TipOverNothing(rocks, serve + Vector3.up * 0.6f + right * 2f)),
-                (1.6f, "check dump", () => Expect(rocks.IsEmpty, "tipping a glass out over nothing empties it")),
+                (1.6f, "check dump", () =>
+                {
+                    Expect(rocks.IsEmpty, "tipping a glass out over nothing empties it");
+                    int before = game.ServedCount, coins = game.Money;
+                    game.SetOrder(game.Current, new DrinkOrder { Target = new Taste(2, 2, 1), Method = PrepMethod.Layered, GlassVariant = "Rocks", Tip = 12, Hint = "test" });
+                    bool accepted = game.TryServe(new ServedDrink { Stats = new Taste(2, 1, 1), Method = PrepMethod.Layered, GlassVariant = "Rocks" }, out _);
+                    Expect(accepted && game.ServedCount == before + 1, "a drink with 1 penalty is accepted");
+                    Expect(game.Money == coins + 9, "1 penalty pays 75% of the tip");
+                }),
                 (0.1f, "raw into glass", () => { Place(rocks, work - right * 2f); TipOver(tonic, rocks); }),
                 (0.9f, "check raw", () => Expect(rocks.IsEmpty, "raw ingredients can't go straight into a glass")),
                 (0.1f, "coaster snap", () =>
