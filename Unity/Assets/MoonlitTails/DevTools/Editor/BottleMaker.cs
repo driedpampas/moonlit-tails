@@ -14,8 +14,8 @@ namespace MoonlitTails.EditorTools
     /// ingredient (a lathe, round or with flat sides, with a cap and a curved paper label), two shared materials,
     /// and the bottle prefabs (<c>Prefabs/Props/Bottles/PROP_Bottle_&lt;Ingredient&gt;</c>) pointing at them.
     /// The labels and colours come from <c>BottleAtlas.png</c>, made by <c>Source~/make_labels.js</c>: run that first
-    /// when you change a label or a colour. The bottles on the stands are turned so their labels face the player, and
-    /// moved a little to the side on their step so no bottle hides the label of the one behind it.
+    /// when you change a label or a colour. The bottles on the stands stand in the middle of their step, turned so
+    /// their labels face the player.
     /// Tools > Moonlit Tails > Art > Rebuild Bottles.
     /// </summary>
     public static class BottleMaker
@@ -38,9 +38,6 @@ namespace MoonlitTails.EditorTools
 
         /// <summary>Where the labels on the stands face: the player's spot behind the bar.</summary>
         static readonly Vector3 FaceTowards = new Vector3(0f, 0f, -0.1f);
-        /// <summary>The player's eyes, standing at that spot: the labels should be in plain view from here.</summary>
-        static readonly Vector3 Eye = FaceTowards + Vector3.up * 1.6f;
-        const float StepMargin = 0.004f;   // m kept between a bottle and the side of its step
 
         [Serializable] class Spec { public BottleSpec[] bottles; }
         [Serializable] class BottleSpec
@@ -149,7 +146,7 @@ namespace MoonlitTails.EditorTools
 
         /// <summary>
         /// Names the bottles in the bar after their ingredient, sets them to their real size, moves the ones on the stands
-        /// so none hides another's label (<see cref="Stagger"/>) and turns their labels to the player.
+        /// back to the middle of their step (<see cref="CentreOnSteps"/>) and turns their labels to the player.
         /// </summary>
         static void PlaceInBar(Dictionary<IngredientId, string> prefabs, Spec spec)
         {
@@ -175,7 +172,7 @@ namespace MoonlitTails.EditorTools
                     if (t.position.y > 0.9f && b != null) onStands.Add((t, b));
                     else t.rotation = Quaternion.Euler(0f, 180f, 0f);
                 }
-                Stagger(bar, onStands);
+                CentreOnSteps(bar, onStands);
                 foreach (var (t, _) in onStands)
                 {
                     Vector3 to = FaceTowards - t.position; to.y = 0f;
@@ -187,149 +184,23 @@ namespace MoonlitTails.EditorTools
         }
 
         // ------------------------------------------------------------------ the stands
-        class Placed
-        {
-            public Transform t;
-            public BottleSpec b;
-            public Vector3 line;     // where it stands in the middle of its step
-            public Vector3 across;   // the step's long side
-            public float slack;      // how far it can move either way and stay on the step
-            public float offset;
-            public Vector3 Pos => line + across * offset;
-        }
-
         /// <summary>
-        /// On a stand the bottles stand one behind another, each a step higher. Seen from the player's eyes, a bottle can
-        /// still hide the label of the one behind it (on the base stand all three are the same height, in a line with the
-        /// eyes). So each bottle may move left or right on its step: every mix of left, middle and right is tried, stand
-        /// by stand, and the one that leaves the fewest label points hidden from the eyes wins (then the one that moves
-        /// the fewest bottles). The steps are the <c>Step*</c> box colliders under the bar's <c>Stand_*</c> objects.
+        /// Puts each bottle on a stand in the middle of the step it stands on (the <c>Step*</c> box colliders under
+        /// the bar's <c>Stand_*</c> objects), keeping its height.
         /// </summary>
-        static void Stagger(GameObject bar, List<(Transform t, BottleSpec b)> onStands)
+        static void CentreOnSteps(GameObject bar, List<(Transform t, BottleSpec b)> onStands)
         {
             var steps = bar.GetComponentsInChildren<BoxCollider>(true)
                 .Where(c => c.name.StartsWith("Step") && c.transform.parent && c.transform.parent.name.StartsWith("Stand_")).ToList();
-            var all = new List<Placed>();
-            var stands = new Dictionary<Transform, List<Placed>>();
-            foreach (var (t, b) in onStands)
-            {
+            foreach (var (t, _) in onStands)
                 foreach (var c in steps)
                 {
                     Vector3 centre = c.transform.TransformPoint(c.center);
                     Vector3 size = Vector3.Scale(c.size, c.transform.lossyScale);
-                    size = new Vector3(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z));
-                    if (Mathf.Abs(t.position.x - centre.x) > size.x / 2f || Mathf.Abs(t.position.z - centre.z) > size.z / 2f) continue;
-                    Vector3 across = size.z >= size.x ? Vector3.forward : Vector3.right;
-                    var p = new Placed
-                    {
-                        t = t, b = b, across = across,
-                        line = t.position - across * Vector3.Dot(t.position - centre, across),
-                        slack = Mathf.Max(0f, Vector3.Dot(size, across) / 2f - MaxRadius(b) - StepMargin),
-                    };
-                    all.Add(p);
-                    var stand = c.transform.parent;
-                    if (!stands.TryGetValue(stand, out var list)) stands[stand] = list = new List<Placed>();
-                    list.Add(p);
+                    if (Mathf.Abs(t.position.x - centre.x) > Mathf.Abs(size.x) / 2f || Mathf.Abs(t.position.z - centre.z) > Mathf.Abs(size.z) / 2f) continue;
+                    t.position = new Vector3(centre.x, t.position.y, centre.z);
                     break;
                 }
-            }
-            int before = Hidden(all);
-            foreach (var list in stands.Values)
-            {
-                int n = list.Count, combos = 1;
-                for (int i = 0; i < n; i++) combos *= 3;
-                float[] best = new float[n];
-                int bestHidden = int.MaxValue, bestMoved = int.MaxValue;
-                for (int c = 0; c < combos; c++)
-                {
-                    int moved = 0;
-                    for (int i = 0, k = c; i < n; i++, k /= 3)
-                    {
-                        int way = k % 3 - 1;
-                        list[i].offset = way * list[i].slack;
-                        if (way != 0) moved++;
-                    }
-                    int hidden = Hidden(all);
-                    if (hidden < bestHidden || (hidden == bestHidden && moved < bestMoved))
-                    {
-                        bestHidden = hidden;
-                        bestMoved = moved;
-                        for (int i = 0; i < n; i++) best[i] = list[i].offset;
-                    }
-                }
-                for (int i = 0; i < n; i++) list[i].offset = best[i];
-            }
-            foreach (var p in all) p.t.position = p.Pos;
-            Debug.Log($"[Moonlit] BottleMaker: label points hidden from the player's eyes: {before} with the bottles in a line, {Hidden(all)} staggered");
-        }
-
-        /// <summary>
-        /// How much of the labels the player can't see: 9 points on each label (3 rows, middle and either side of the
-        /// part facing the eyes), the middle column counting double.
-        /// </summary>
-        static int Hidden(List<Placed> all)
-        {
-            int hidden = 0;
-            foreach (var p in all)
-            {
-                Vector3 pos = p.Pos;
-                Vector3 toEye = Eye - pos; toEye.y = 0f; toEye.Normalize();
-                Vector3 side = Vector3.Cross(Vector3.up, toEye);
-                var part = p.b.parts[Mathf.Clamp(p.b.label.part, 0, p.b.parts.Length - 1)];
-                for (int row = 0; row < 3; row++)
-                    for (int col = -1; col <= 1; col++)
-                    {
-                        float ymm = p.b.label.y + p.b.label.h * 0.25f * (row - 1);   // label.y is its middle
-                        float r = RadiusAt(part, ymm) / 1000f;
-                        float u = col * Mathf.Min(0.3f * p.b.label.w / 1000f, 0.7f * r);
-                        Vector3 point = pos + Vector3.up * (ymm / 1000f) + toEye * Mathf.Sqrt(Mathf.Max(0f, r * r - u * u)) + side * u;
-                        foreach (var q in all)
-                            if (q != p && Blocks(q, point)) { hidden += col == 0 ? 2 : 1; break; }
-                    }
-            }
-            return hidden;
-        }
-
-        /// <summary>Is this bottle between the player's eyes and the point?</summary>
-        static bool Blocks(Placed q, Vector3 point)
-        {
-            Vector3 qp = q.Pos;
-            var e = new Vector2(Eye.x, Eye.z);
-            var d = new Vector2(point.x - Eye.x, point.z - Eye.z);
-            float len2 = d.sqrMagnitude;
-            if (len2 < 1e-8f) return false;
-            // only the bit of the sight line that passes the bottle can touch it
-            float s0 = Vector2.Dot(new Vector2(qp.x, qp.z) - e, d) / len2;
-            float span = MaxRadius(q.b) / Mathf.Sqrt(len2);
-            for (int i = 0; i <= 16; i++)
-            {
-                float s = s0 - span + 2f * span * i / 16f;
-                if (s <= 0f || s >= 0.999f) continue;
-                Vector3 x = Vector3.Lerp(Eye, point, s);
-                float h = (x.y - qp.y) * 1000f;
-                if (h < 0f || h > q.b.height) continue;
-                float r = Radius(q.b, h) / 1000f;
-                float dx = x.x - qp.x, dz = x.z - qp.z;
-                if (dx * dx + dz * dz < r * r) return true;
-            }
-            return false;
-        }
-
-        /// <summary>The bottle's radius (mm) at a height (mm): its widest part there.</summary>
-        static float Radius(BottleSpec b, float ymm)
-        {
-            float r = 0f;
-            foreach (var part in b.parts) r = Mathf.Max(r, RadiusAt(part, ymm));
-            return r;
-        }
-
-        /// <summary>The bottle's widest radius, in metres.</summary>
-        static float MaxRadius(BottleSpec b)
-        {
-            float r = 0f;
-            foreach (var part in b.parts)
-                for (int i = 1; i < part.profile.Length; i += 3) r = Mathf.Max(r, part.profile[i]);
-            return r / 1000f;
         }
 
         // ------------------------------------------------------------------ texture and materials
