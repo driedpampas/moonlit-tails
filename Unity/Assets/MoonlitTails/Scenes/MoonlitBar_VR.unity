@@ -999,6 +999,7 @@ MonoBehaviour:
   - customers: 0200000000000000040000000100000003000000
   - customers: 0300000004000000010000000200000000000000
   - customers: 0400000002000000030000000000000001000000
+  dayBreakScreen: {fileID: 991141821}
   dayBreak: 6
   pay:
     minTip: 8
@@ -2457,6 +2458,86 @@ CapsuleCollider:
   m_Height: 0.95
   m_Direction: 1
   m_Center: {x: 0, y: 0.5, z: 0}
+--- !u!1001 &991141820
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 1620747401452288085, guid: b4c1def54a170384897cd0c6b4d00163, type: 3}
+      propertyPath: m_Name
+      value: Day Break
+      objectReference: {fileID: 0}
+    - target: {fileID: 6370966661647638640, guid: b4c1def54a170384897cd0c6b4d00163, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6370966661647638640, guid: b4c1def54a170384897cd0c6b4d00163, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6370966661647638640, guid: b4c1def54a170384897cd0c6b4d00163, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6370966661647638640, guid: b4c1def54a170384897cd0c6b4d00163, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6370966661647638640, guid: b4c1def54a170384897cd0c6b4d00163, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6370966661647638640, guid: b4c1def54a170384897cd0c6b4d00163, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6370966661647638640, guid: b4c1def54a170384897cd0c6b4d00163, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6370966661647638640, guid: b4c1def54a170384897cd0c6b4d00163, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6370966661647638640, guid: b4c1def54a170384897cd0c6b4d00163, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6370966661647638640, guid: b4c1def54a170384897cd0c6b4d00163, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 361561489709315984, guid: b4c1def54a170384897cd0c6b4d00163, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 0}
+    - targetCorrespondingSourceObject: {fileID: 1716927279013650106, guid: b4c1def54a170384897cd0c6b4d00163, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 0}
+    - targetCorrespondingSourceObject: {fileID: 8093951965513578490, guid: b4c1def54a170384897cd0c6b4d00163, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 0}
+    - targetCorrespondingSourceObject: {fileID: 5349234316457409216, guid: b4c1def54a170384897cd0c6b4d00163, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 0}
+  m_SourcePrefab: {fileID: 100100000, guid: b4c1def54a170384897cd0c6b4d00163, type: 3}
+--- !u!114 &991141821 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 7038082619252696938, guid: b4c1def54a170384897cd0c6b4d00163, type: 3}
+  m_PrefabInstance: {fileID: 991141820}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ffb064bf19793134dae389bf72901e96, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: MoonlitTails.Runtime::MoonlitTails.Gameplay.DayBreak
 --- !u!1001 &1506895059
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -4536,6 +4617,7 @@ SceneRoots:
   m_Roots:
   - {fileID: 363945437933981322}
   - {fileID: 166716476}
+  - {fileID: 991141820}
   - {fileID: 423991540}
   - {fileID: 147830302}
   - {fileID: 931801157}

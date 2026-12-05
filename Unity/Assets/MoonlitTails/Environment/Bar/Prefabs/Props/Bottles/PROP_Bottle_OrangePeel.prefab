@@ -48,9 +48,25 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: -7511558181221131132, guid: 1df5c463c1c3c89a886b4a2311f981a4, type: 3}
+      propertyPath: m_Materials.Array.size
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: -7511558181221131132, guid: 1df5c463c1c3c89a886b4a2311f981a4, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 56515bf2ec325384696bae4fda94342c, type: 2}
+    - target: {fileID: -7511558181221131132, guid: 1df5c463c1c3c89a886b4a2311f981a4, type: 3}
+      propertyPath: 'm_Materials.Array.data[1]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 39795c495e8e87544a0db6f83764d449, type: 2}
+    - target: {fileID: -5754084199372789682, guid: 1df5c463c1c3c89a886b4a2311f981a4, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: 4300000, guid: 1a8d07b21e4070346a83c84f4b46f267, type: 2}
     - target: {fileID: 919132149155446097, guid: 1df5c463c1c3c89a886b4a2311f981a4, type: 3}
       propertyPath: m_Name
-      value: PROP_Bottle_TripleSec
+      value: PROP_Bottle_OrangePeel
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -98,7 +114,7 @@ MeshCollider:
   serializedVersion: 5
   m_Convex: 1
   m_CookingOptions: 30
-  m_Mesh: {fileID: -4127066923103461258, guid: 1df5c463c1c3c89a886b4a2311f981a4, type: 3}
+  m_Mesh: {fileID: 7362901553266145428, guid: 1a8d07b21e4070346a83c84f4b46f267, type: 2}
 --- !u!54 &4912118286027074212
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -107,7 +123,7 @@ Rigidbody:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 9198448357476217033}
   serializedVersion: 5
-  m_Mass: 0.8
+  m_Mass: 0.94000006
   m_LinearDamping: 0
   m_AngularDamping: 0.05
   m_CenterOfMass: {x: 0, y: 0, z: 0}
@@ -269,8 +285,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MoonlitTails.PropRespawn
   space: {fileID: 0}
-  homePosition: {x: 0, y: 0, z: 0}
-  homeRotation: {x: 0, y: 0, z: 0, w: 1}
+  snapRadius: 0.14
 --- !u!114 &203639741307650721
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -290,4 +305,4 @@ MonoBehaviour:
   ingredient: 11
   labelHeight: 0.04
   labelSize: 0.22
-  showWithin: 1.2
+  tagRadius: 0.08

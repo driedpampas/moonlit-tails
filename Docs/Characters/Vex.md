@@ -24,7 +24,7 @@ From the team's character sheet. Lines in quotes are his actual words. Back to [
 - **Goodbye:** "Keep your standards high, (player name). Have a good one."
 
 ## Drinks
-**His usual: Golden Standard.** A margarita: tequila, lime and orange (the Orange Peel prop is the Triple Sec bottle), softened with a little syrup. Crisp gold, with a small kick.
+**His usual: Golden Standard.** A margarita: tequila, lime and orange peel, softened with a little syrup. Crisp gold, with a small kick.
 - **Recipe:** Tequila, then Lime Juice (stir), then Orange Peel (stir), then Syrup (shake). 4 units.
 - **Taste:** Bitter +2, Sweet +1, Sour +3.
 - **Served:** mixed, in a Martini glass, Cold, with an Orange.

@@ -8,12 +8,14 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 namespace MoonlitTails.EditorTools
 {
     /// <summary>
     /// Plays the bar scene and makes drinks by moving the real props around (no headset needed): pours, a wrong and a
-    /// right mix, stirring with the spoon, a mixed and a layered glass, ice, garnish, adjustments and serving.
+    /// right mix, stirring with the spoon, a mixed and a layered glass, ice, garnish, adjustments and serving, the bottle
+    /// tags (only the bottle under a hand shows one), and the pause between days with its store and gifts.
     /// Tools > Moonlit Tails > Automation > Play Smoke Test, or from the command line:
     /// Unity -batchmode -projectPath Unity -executeMethod MoonlitTails.EditorTools.DrinkPlaySmokeTest.RunBatch
     /// (exit code 0 = everything passed). It never saves the scene: the props it moves go back when Play stops.
@@ -432,7 +434,162 @@ namespace MoonlitTails.EditorTools
                     Expect(OnFrontBar(ps) && OnFrontBar(pc), $"filled vessels reset onto the front bar counter (shaker={ps}, cup={pc})");
                     Expect(Vector3.Distance(ps, pc) > 0.12f, $"multiple filled vessels do not collide on the front counter (dist={Vector3.Distance(ps, pc):F3}, shaker={ps}, cup={pc})");
                 }),
-            }).ToList();
+            })
+            .Concat(TagSteps(whiskey, cola, tonic))
+            .Concat(DayBreakSteps(game))
+            .ToList();
+        }
+
+        /// <summary>
+        /// A step that waits (checking every <paramref name="poll"/> seconds) until <paramref name="done"/> is true,
+        /// for at most <paramref name="timeout"/> seconds.
+        /// </summary>
+        static (float, string, Action) WaitFor(float poll, string name, Func<bool> done, float timeout, string what)
+        {
+            float since = -1f;
+            return (poll, name, () =>
+            {
+                if (since < 0f) since = Time.time;
+                bool ok = done();
+                if (!ok && Time.time - since < timeout) { index--; return; }   // run this step again after another poll
+                Expect(ok, ok ? what : $"{what} (waited {timeout:F0} s)");
+                since = -1f;
+            });
+        }
+
+        /// <summary>The bottle tags: a hand shows the tag of the one bottle it's over, not of every bottle near it.</summary>
+        static IEnumerable<(float, string, Action)> TagSteps(params IngredientSource[] poured)
+        {
+            // the bottles poured earlier may still be showing a message on their tag: leave them out
+            var bottles = UnityEngine.Object.FindObjectsByType<IngredientSource>(FindObjectsSortMode.None).Where(s => !poured.Contains(s)).ToList();
+            var bourbon = Source(Ingredients.Bourbon);
+            Collider Body(IngredientSource s) => s.GetComponentInChildren<Collider>();
+            var next = bottles.Where(s => s != bourbon)
+                .OrderBy(s => Vector3.Distance(Body(s).bounds.center, Body(bourbon).bounds.center)).First();
+            List<IngredientSource> Showing() => bottles.Where(s => s.Tag && s.Tag.Showing).ToList();
+            string Names(List<IngredientSource> l) => l.Count == 0 ? "none" : string.Join(", ", l.Select(s => s.Ingredient.DisplayName));
+            GameObject hand = null;
+
+            yield return (0.2f, "tag: hand on a bottle", () =>
+            {
+                Expect(bottles.All(s => s.Tag && s.Tag.nearestOnly && s.Tag.showNearHand <= 0.1f), "every bottle's tag shows only on the bottle under a hand (radius 10 cm or less)");
+                // after a minute of play the bottles nobody touched still stand where they started, upright
+                var fallen = bottles.Where(s =>
+                {
+                    var home = s.GetComponent<PropRespawn>();
+                    return Vector3.Angle(s.transform.up, home.HomeRotation * Vector3.up) > 5f || Vector3.Distance(s.transform.position, home.HomePosition) > 0.02f;
+                }).Select(s => s.name).ToList();
+                Expect(fallen.Count == 0, $"the bottles stand still on their stands ({(fallen.Count == 0 ? "all " + bottles.Count : "moved: " + string.Join(", ", fallen))})");
+                // a stand-in for a hand: the same kind of interactor the rig's hands have
+                hand = new GameObject("Smoke Test Hand");
+                hand.SetActive(false);
+                var trigger = hand.AddComponent<SphereCollider>();
+                trigger.isTrigger = true;
+                trigger.radius = 0.01f;
+                hand.AddComponent<XRDirectInteractor>().handedness = InteractorHandedness.Left;
+                hand.transform.position = Body(bourbon).bounds.center;
+                hand.SetActive(true);
+            });
+            // the labels look for hands every 2 seconds
+            yield return (2.3f, "tag: check one", () =>
+            {
+                var on = Showing();
+                Expect(on.Count == 1 && on[0] == bourbon, $"a hand on the Bourbon shows only the Bourbon's tag (showing: {Names(on)})");
+                // between two bottles, nearer the other one
+                hand.transform.position = Body(next).ClosestPoint(Body(bourbon).bounds.center);
+            });
+            yield return (0.2f, "tag: check nearest", () =>
+            {
+                var on = Showing();
+                float gap = Vector3.Distance(hand.transform.position, Body(bourbon).ClosestPoint(hand.transform.position));
+                Expect(on.Count == 1 && on[0] == next, $"between two bottles only the nearer one's tag shows ({next.Ingredient.DisplayName}, {gap * 100f:F0} cm from the Bourbon; showing: {Names(on)})");
+                hand.transform.position += Vector3.up * 0.5f;
+            });
+            yield return (0.2f, "tag: check none", () =>
+            {
+                var on = Showing();
+                Expect(on.Count == 0, $"a hand away from the bottles shows no tag (showing: {Names(on)})");
+                UnityEngine.Object.Destroy(hand);
+            });
+        }
+
+        /// <summary>The pause between days: the bar goes black, the summary, the store (gifts, the tip jar), Next day.</summary>
+        static IEnumerable<(float, string, Action)> DayBreakSteps(DrinkGame game)
+        {
+            var db = game.DayBreakScreen;
+            var cam = Camera.main;
+            var look = Source(Ingredients.Bourbon).GetComponentInChildren<Renderer>();
+            var setMoney = typeof(DrinkGame).GetProperty(nameof(DrinkGame.Money)).GetSetMethod(true);
+            CameraClearFlags clearBefore = default;
+            Color backgroundBefore = default;
+            int spent = 0, bonus = 0;
+            // Fade in + fade out, and a little more for frames
+            float fade = (db ? db.fadeSeconds : 0.6f) * 2f + 0.5f;
+            bool Pressed(XRBaseInteractable b) => b && Press(b.transform);
+
+            yield return (0.2f, "end the day", () =>
+            {
+                Expect(db != null, "the Drink Game has a Day Break screen");
+                clearBefore = cam.clearFlags;
+                backgroundBefore = cam.backgroundColor;
+                game.EndDayNow();
+                Expect(game.Phase == DrinkGame.Visit.DayOver && game.Current < 0, "ending the day sends the customer home");
+            });
+            yield return (fade, "day break: summary", () =>
+            {
+                Expect(db.Current == DayBreak.Page.Summary && !db.Busy, "after the fade to black the day's summary shows");
+                Expect(db.HiddenCount > 0 && !look.enabled, "the bar is hidden while the summary shows");
+                Expect(cam.clearFlags == CameraClearFlags.SolidColor && cam.backgroundColor == Color.black, "the background is black");
+                var panel = db.transform.Find("Panel");
+                Vector3 toPanel = panel.position - cam.transform.position;
+                Expect(panel.gameObject.activeInHierarchy && toPanel.magnitude < 1f && Vector3.Dot(toPanel.normalized, cam.transform.forward) > 0.5f,
+                    $"the panel floats in front of the player ({toPanel.magnitude:F2} m away)");
+                Expect(Pressed(db.StoreButton) && db.Current == DayBreak.Page.Store, "Go to the store opens the store");
+            });
+            yield return (0.2f, "store: buying", () =>
+            {
+                setMoney.Invoke(game, new object[] { 5 });
+                Expect(!Pressed(db.BuyButton(0)) || (game.Money == 5 && !game.GiftWaiting(db.Items[0].forCustomer)), "nothing is bought without enough coins");
+                setMoney.Invoke(game, new object[] { 500 });
+                for (int i = 0; i < db.Items.Count; i++)
+                {
+                    var item = db.Items[i];
+                    Expect(Pressed(db.BuyButton(i)), $"{item.name} has a Buy button");
+                    spent += item.price;
+                    if (item.effect == DayBreak.Effect.TipJar) bonus += item.tipBonus;
+                }
+                Expect(game.Money == 500 - spent, $"buying takes the price from the purse ({500 - spent} left, have {game.Money})");
+                Expect(db.Items.Where(i => i.effect == DayBreak.Effect.Gift).All(i => game.GiftWaiting(i.forCustomer)), "each gift is wrapped for its customer");
+                Expect(game.TipBonus == bonus && bonus > 0, $"the tip jar adds {bonus} coins a drink");
+                for (int i = 0; i < db.Items.Count; i++) Pressed(db.BuyButton(i));
+                Expect(game.Money == 500 - spent, "a wrapped gift or the tip jar can't be bought twice");
+                Expect(Pressed(db.BackButton) && db.Current == DayBreak.Page.Summary, "Back goes back to the summary");
+            });
+            yield return (0.5f, "next day", () =>
+            {
+                Expect(game.Phase == DrinkGame.Visit.DayOver && game.Current < 0, "nothing happens in the bar during the pause");
+                Expect(Pressed(db.NextDayButton), "Next day is a button");
+            });
+            yield return (fade, "day 2", () =>
+            {
+                Expect(db.Current == DayBreak.Page.Closed && !db.Busy && db.HiddenCount == 0, "Next day closes the panel");
+                Expect(look.enabled && cam.clearFlags == clearBefore && cam.backgroundColor == backgroundBefore, "the bar comes back as it was");
+                Expect(game.DayNumber == 2 && game.Phase != DrinkGame.Visit.DayOver, "Day 2 starts");
+            });
+            yield return WaitFor(0.5f, "day 2: first customer", () => game.Phase == DrinkGame.Visit.AtBar && game.CurrentOrder != null, 30f,
+                "Day 2's first customer walks in and orders");
+            yield return (0.1f, "gift and tip jar", () =>
+            {
+                if (game.CurrentOrder == null) return;
+                var seat = game.Seats[game.Current];
+                int tip = game.CurrentOrder.Tip;
+                Expect(seat.GiftsReceived == 1 && !game.GiftWaiting(game.Current), $"{seat.DisplayName} gets their gift on their next visit");
+                Expect(tip >= 2 * game.Pay.minTip && tip % 2 == 0, $"...and tips double for it ({tip})");
+                int coins = game.Money;
+                game.SetOrder(game.Current, new DrinkOrder { Target = new Taste(1, 1, 1), Method = PrepMethod.Mixed, GlassVariant = "Highball", Tip = 10, Hint = "test" });
+                bool ok = game.TryServe(new ServedDrink { Stats = new Taste(1, 1, 1), Method = PrepMethod.Mixed, GlassVariant = "Highball" }, out _);
+                Expect(ok && game.Money == coins + 10 + bonus, $"the tip jar adds its coins to every drink ({game.Money - coins} for a 10 tip)");
+            });
         }
 
         static IEnumerable<(float, string, Action)> SpoonCircles(DrinkContainer cup)

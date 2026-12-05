@@ -6,7 +6,7 @@ How drinks are made in Moonlit Tails, the rules as the team agreed them, and whe
 
 Press Play in `MoonlitBar_VR.unity`. The game runs from the `Drink Game` object in the scene.
 
-**The game runs in days.** Each day all five customers come in once, one at a time, in that day's order, and each orders one of **that day's drinks** from the recipe list (Day 1 drinks on Day 1, and so on; no drink twice in a day). One walks in from the door to the bar and orders. They stay until they get a drink they'll take. Then they pay, tell the next line of their story and walk out, and the next customer comes in. A drink that's too far off never sends them away: they say what's off and keep waiting. After the last customer a card over the bar shows the day's coins and drinks served, then the next day starts. Day 5 repeats once you get there. The order of each day is the **Days** list on the `Drink Game` object (customer numbers from the Customers list, starting at 0).
+**The game runs in days.** Each day all five customers come in once, one at a time, in that day's order, and each orders one of **that day's drinks** from the recipe list (Day 1 drinks on Day 1, and so on; no drink twice in a day). One walks in from the door to the bar and orders. They stay until they get a drink they'll take. Then they pay, tell the next line of their story and walk out, and the next customer comes in. A drink that's too far off never sends them away: they say what's off and keep waiting. After the last customer the bar fades to black and a panel shows the day's takings, with a store; the next day starts when you press **Next day** (see [Between days](#between-days)). Day 5 repeats once you get there. The order of each day is the **Days** list on the `Drink Game` object (customer numbers from the Customers list, starting at 0).
 
 **Everything is within arm's reach.** You stand at the front counter and don't need to step:
 The front counter is laid out in the order you work, left to right, so your hands move in one sweep:
@@ -47,7 +47,7 @@ Nothing taller than the Stir Cup (22 cm) stands between you and the customer.
    - Every difference from the order is a **penalty point** (see [Penalties and pay](#penalties-and-pay)).
    - Fewer than 3 penalties: the customer pays (all of their tip, 75% with 1 penalty, 25% with 2), says what was off if anything, tells the next line of their story, then leaves.
    - 3 or more: they won't take it. They say what's off, their ticket shows a tip, and they wait for another try. The drink stays in the glass.
-   - The panel's top line shows the day (moon icon), your coins (coin icon) and the drinks served (glass icon). Tickets and customers show tips and pay with the coin icon too. The icons are the sprite asset `TextMesh Pro/Resources/Sprite Assets/MoonlitIcons` (image: `MoonlitTails/UI/Icons/MoonlitIcons.png`); use them in any text as `GameVisuals.CoinIcon`, `GlassIcon` or `MoonIcon`.
+   - The panel's top line shows the day (moon icon), your coins (coin icon) and the drinks served (glass icon). Tickets and customers show tips and pay with the coin icon too. The icons are the sprite asset `TextMesh Pro/Resources/Sprite Assets/MoonlitIcons` (image: `MoonlitTails/UI/Icons/MoonlitIcons.png`); use them in any text as `GameVisuals.CoinIcon`, `GlassIcon` or `MoonIcon`, and the three tastes as `BitterIcon` (a coffee bean), `SweetIcon` (a wrapped candy) and `SourIcon` (a lemon).
 
 **Putting things back.** Every prop has a home spot. While you hold it close to that spot, a **white ring** shows there: let go and it snaps into place. Whatever is in your hand passes through everything else, so it can't knock other props over.
 
@@ -55,7 +55,24 @@ To empty anything, tip it out over nothing. The big red **DO NOT PUSH** button o
 
 The rules are on a sign on the back wall right behind you, where the round cocktail logo was, so you can read them from behind the bar. The logo is still in the bar prefab: its three pieces are just switched off in the scene. The chalkboard on the far wall shows the same rules.
 
-**Labels** show only while your hand is near: about 20 cm from a bottle, glass or the ice scoop, and 40 cm from the Stir Cup and Shake Mixer (you pour into those from above). A message (like "Shaken!") shows anyway while it lasts. Each label has a see-through black backdrop that fits its text, so it's readable against anything. The distance is **Show Near Hand** on the prop's *Ingredient Source* or *Drink Container*; the backdrop's look is in `Resources/Moonlit/FloatingLabel.prefab` and `LabelBackdrop.mat`. The buttons are stock XR Interaction Toolkit poke buttons: press them with a fingertip, or with a controller's tip. With the XR Interaction Simulator, poke them with a simulated hand or controller.
+**Labels** show only while your hand is near: about 20 cm from a glass or the ice scoop, and 40 cm from the Stir Cup and Shake Mixer (you pour into those from above). A **bottle's tag** shows only on the one bottle your hand is over: each hand shows the tag of the bottle nearest to it, and only within 8 cm of that bottle, so reaching along a stand shows one tag at a time. The tag gives the ingredient's name and its taste as icons with numbers: a coffee bean for bitter, a candy for sweet, a lemon for sour (a taste of 0 is left out). A message (like "Shaken!") shows anyway while it lasts. Each label has a see-through black backdrop that fits its text, so it's readable against anything. The distance is **Show Near Hand** on a *Drink Container* and **Tag Radius** on an *Ingredient Source*; the backdrop's look is in `Resources/Moonlit/FloatingLabel.prefab` and `LabelBackdrop.mat`. The buttons are stock XR Interaction Toolkit poke buttons: press them with a fingertip, or with a controller's tip. With the XR Interaction Simulator, poke them with a simulated hand or controller.
+
+## Between days
+
+When the day's last customer leaves, everything fades to black. The bar, the customers and their labels switch off; only your hands and a panel in front of you stay. Nothing happens in the bar until you choose what to do next. The panel shows the day: the coins you earned, the drinks you served, the coins in your purse, any gifts you've wrapped, and which day is next. It has two buttons:
+
+- **Go to the store:** spend your coins.
+  - There's a gift for each customer. It waits for that customer's next visit: they thank you for it and **tip double** for that drink.
+  - The **tip jar** (bought once) adds 2 coins to every drink you serve from then on.
+  - A Buy button says *Need more* when you can't afford the item, *Wrapped* when that gift is already waiting, and *Owned* for the tip jar once it's bought.
+  - **Back** returns to the summary, and **Next day** is on the store page too.
+- **Next day:** the bar fades back in and the next day's first customer walks in.
+
+The panel is `Prefabs/UI/DayBreakPanel.prefab`, with the *Day Break* component (`Gameplay/DayBreak.cs`). The scene's `Day Break` object is the Drink Game's **Day Break Screen**. What's for sale is its **Items** list. Each item has a name, a short line under it and a price, and is one of two kinds:
+- a **Gift**, with who it's for (their number in the Customers list) and what they say when they get it;
+- the **Tip Jar**, with the coins it adds to each drink.
+
+The panel has six store rows: to sell more, add rows to the prefab. The fade is a black sphere around the head (`Resources/Moonlit/FadeBlack.mat`). Without a Day Break screen, the Drink Game falls back to the old card over the bar and starts the next day by itself after a few seconds.
 
 ## Rules
 
@@ -101,33 +118,22 @@ The +/− adjustment panel stays, so you can still fix a stat before serving. Th
 | `Unity/Assets/MoonlitTails/Scripts/Runtime/Gameplay/` | The VR side: pouring, containers, the stir spoon, ice, garnish, the serve station, the drink catalogue board, orders and labels. |
 | `Gameplay/DrinkGame.cs` | The night at the bar: customers coming and going, orders, tickets, serving, and the reset. It's on the `Drink Game` object in the scene, where the customers, their **Walk Path**, the serve panel, the reset button and the chalkboard text are set. The walk path is a list of markers from the door to the bar (`MK_Spawn_L`, `MK_Queue_L1`, `MK_CustomerApproach`, `MK_CustomerSpot_C`): move a marker or add one to change the way in. Walk speed, the bob, and the waits are fields next to it. The rules sign on the back wall is just a prefab in the scene; no script uses it. |
 | `Gameplay/ServeStation.cs` | The serve coaster and its panel (`Prefabs/UI/ServePanel.prefab`): the coaster snap, the taste readout, the adjustment buttons, the bell (which serves), the always-visible day, coins and drinks counter, and serve result/penalty feedback. |
+| `Gameplay/DayBreak.cs` | The pause between days (`Prefabs/UI/DayBreakPanel.prefab`): the fade to black, the day's summary, the store, gifts and the tip jar. See [Between days](#between-days). |
 | `Gameplay/DrinkCatalogue.cs` | The paged in-world Drink Catalogue board (`Prefabs/UI/DrinkCatalogue.prefab`): browse the 4 character signatures, 95 daily recipes (`Scripts/Drinks/Recipes.cs`), and ingredient stats with poke buttons, or jump straight to the current customer's order. |
-| `Prefabs/UI/` | The serve panel (`ServePanel.prefab`), the paged drink catalogue (`DrinkCatalogue.prefab`), the rules sign (`RulesSign.prefab`), and their flat-colour materials. The reset button and the chalkboard text are plain objects under `Drink Game` in the scene. |
+| `Prefabs/UI/` | The serve panel (`ServePanel.prefab`), the paged drink catalogue (`DrinkCatalogue.prefab`), the rules sign (`RulesSign.prefab`), the Day Break panel (`DayBreakPanel.prefab`), and their flat-colour materials. The reset button and the chalkboard text are plain objects under `Drink Game` in the scene. |
+| `Environment/Bar/Props/Bottles/` | The ingredient bottles' meshes, materials and label atlas, and in `Source~/` what they're made from (see below). |
 | The prop prefabs (`Environment/Bar/Prefabs/Props`) | **What each prop is**: the ingredient on each bottle's *Ingredient Source*, the kind, name and length on each glass's *Drink Container*, the colour on each *Garnish*. |
 | `Data/Customers/` | What each customer says, one *Customer Profile* asset each. **This is placeholder writing** for the old placeholder customers: replace it with the real characters in [Docs/Characters](Characters/). |
 | `Tests/DrinkRules.Tests/` | Rules tests, including the characters' usual drinks: `dotnet run`. |
 
-**Ingredients and props.** The bar has cocktail bottles, so for now each ingredient is assigned to an existing prop:
+**Ingredients and bottles.** Each ingredient has its own bottle, `Environment/Bar/Prefabs/Props/Bottles/PROP_Bottle_<Ingredient>.prefab` (for example `PROP_Bottle_GrapefruitAcid`). Its name is printed big on a paper label, which faces you on the stand. The taste numbers aren't on the label: they're on the floating tag that shows when your hand is over the bottle. The spare copies in the fridge are the same prefabs, named `..._Spare` in the bar.
 
-| Ingredient | Prop |
-|---|---|
-| Whiskey | Rum bottle |
-| Bourbon | Vodka bottle |
-| Tequila | Tequila bottle |
-| Tonic Water | Tonic carton |
-| Orange Peel | Triple Sec bottle |
-| Espresso | Gin bottle |
-| Black Tea | Violet bottle |
-| Syrup | Peach Syrup bottle |
-| Cola | Cola carton |
-| Dark Caramel | Milk carton |
-| Grenadine | Grenadine bottle |
-| Lime Juice | Soda carton |
-| Apple Cider | Juice carton |
-| Grapefruit Acid | Melon Liqueur bottle |
-| Sour Mix | Blue Curaçao bottle |
+The bottles are generated, not modelled. Their shapes, colours and labels are written down in `Environment/Bar/Props/Bottles/Source~/bottles.json` (Unity skips folders ending in `~`). To change one:
+1. Edit its entry in `bottles.json`: the shape profile, the label's size and place, the colours, and how full it is.
+2. Run `node make_labels.js` in that folder. It redraws every label, and the colour strips the glass is painted from, into `Bottles/BottleAtlas.png`. It needs Microsoft Edge, which it runs without a window. Each label's design is in the script.
+3. In Unity, run **Tools > Moonlit Tails > Art > Rebuild Bottles**. It rebuilds the meshes and colliders (`Bottles/Meshes/`), updates the prefabs and turns the bottles on the stands so their labels face you. It also moves each stand bottle a little left or right on its step, whichever leaves the most label in view from where you stand (on the base stand all three bottles are the same height and in a line with your eyes). It keeps every asset's GUID, so the bar and the scene keep their links.
 
-The label over each prop shows the ingredient's name. How the labels, the liquid in a glass, the ice cubes and the pour stream look is set in four small prefabs in `Unity/Assets/MoonlitTails/Resources/Moonlit/` (`FloatingLabel`, `Liquid`, `Ice`, `PourStream`); the game makes copies of them as it needs them. To change what a prop pours, open its prefab and pick another **Ingredient** on its *Ingredient Source*.
+How the tags, the liquid in a glass, the ice cubes and the pour stream look is set in four small prefabs in `Unity/Assets/MoonlitTails/Resources/Moonlit/` (`FloatingLabel`, `Liquid`, `Ice`, `PourStream`); the game makes copies of them as it needs them. To change what a bottle pours, open its prefab and pick another **Ingredient** on its *Ingredient Source*.
 
 **Adding a prop to the game:** open its prefab (it needs a collider, a Rigidbody, an XR Grab Interactable and a Prop Respawn, like the others) and add one component:
 - a bottle or carton: **Ingredient Source**, then pick the ingredient;
@@ -145,7 +151,7 @@ Then run **Tools > Moonlit Tails > Automation > Check Scene** to see it listed.
 
 - **Rules:** `cd Tests/DrinkRules.Tests && dotnet run`. If the .NET workload resolver is broken on your machine, run `MSBuildEnableWorkloadResolver=false dotnet run` instead.
 - **Tools > Moonlit Tails > Automation > Check Scene:** lists which prop got which role, warns about anything missing, checks the bar pieces, and checks that the Drink Game object and the serve panel are fully wired.
-- **Tools > Moonlit Tails > Automation > Play Smoke Test:** plays the scene and makes drinks by moving the real props: pours, mixing, stirring, the shaker cap, a mixed and a layered glass, ice, garnish, adjustments, serving, the coaster snap and the reset button. It also checks Day 1's first customer ordering a Day 1 named catalogue drink, the Drink Catalogue poke buttons, the customer loop (full tip on 0 penalties, 75% tip on 1 penalty, refused drink served by bell paying 0 and staying in the glass), and floor recovery. It presses the panel buttons, catalogue buttons, the bell and the reset button through their XR Interaction Toolkit events.
+- **Tools > Moonlit Tails > Automation > Play Smoke Test:** plays the scene and makes drinks by moving the real props: pours, mixing, stirring, the shaker cap, a mixed and a layered glass, ice, garnish, adjustments, serving, the coaster snap and the reset button. It also checks Day 1's first customer ordering a Day 1 named catalogue drink, the Drink Catalogue poke buttons, the customer loop (full tip on 0 penalties, 75% tip on 1 penalty, refused drink served by bell paying 0 and staying in the glass), and floor recovery. It checks that a hand shows only the tag of the bottle it's over. It also runs the pause between days: the fade to black, the summary, buying in the store (and not buying what you can't afford or already have), Next day, and a gift's double tip and the tip jar's coins on the next day. It presses the panel buttons, catalogue buttons, the day break buttons, the bell and the reset button through their XR Interaction Toolkit events.
 - **Headless:** run the smoke test from a terminal. Exit code 0 means it passed.
   ```
   Unity -batchmode -nographics -projectPath Unity -executeMethod MoonlitTails.EditorTools.DrinkPlaySmokeTest.RunBatch -logFile -

@@ -16,9 +16,10 @@ namespace MoonlitTails.Gameplay
     ///
     /// The game runs in days. Each day the customers listed for it come one at a time, in that order: one walks in
     /// from the door to the bar, orders one of that day's drinks, and waits until they get a drink they'll take. Then
-    /// they pay, tell the next line of their story, walk out, and the next one comes in. After the last one a card
-    /// shows the day's coins and drinks, and the next day starts (the last day repeats). With no days set, customers
-    /// come in a random order and order any drink.
+    /// they pay, tell the next line of their story, walk out, and the next one comes in. After the last one everything
+    /// fades to black and the Day Break screen shows the day's coins and drinks, with a store for gifts, until the player
+    /// picks Next day (the last day repeats). Without a Day Break screen, a card shows for a few seconds instead.
+    /// With no days set, customers come in a random order and order any drink.
     /// Only the customer in the bar is switched on, so the others cost nothing to draw or animate.
     ///
     /// It lives on the "Drink Game" object in the scene; the customers, their tickets, the serve panel and the reset
@@ -47,6 +48,8 @@ namespace MoonlitTails.Gameplay
             public DrinkOrder Order { get; internal set; }
             public int StoryIndex { get; internal set; }
             public bool Missed { get; internal set; }
+            /// <summary>Gifts they've been given so far.</summary>
+            public int GiftsReceived { get; internal set; }
         }
 
         /// <summary>One day: who comes in, in order.</summary>
@@ -78,7 +81,9 @@ namespace MoonlitTails.Gameplay
         [Header("Days")]
         [Tooltip("One entry per day, in order. Each day's customers order that day's drinks from the recipe list (Day 1, Day 2…). After the last day, it repeats. Empty = a random customer each time, ordering any drink.")]
         [SerializeField] List<Day> days = new List<Day>();
-        [Tooltip("Seconds the end-of-day card shows before the next day starts.")]
+        [Tooltip("The pause between days: black, the day's takings, the store, and Next day. Empty = a card shows for Day Break seconds and the next day starts by itself.")]
+        [SerializeField] DayBreak dayBreakScreen;
+        [Tooltip("Seconds the end-of-day card shows before the next day starts (only without a Day Break screen).")]
         public float dayBreak = 6f;
 
         [Header("Money")]
@@ -103,6 +108,11 @@ namespace MoonlitTails.Gameplay
         public int Money { get; private set; }
         /// <summary>The day being played, from 1 (0 when no days are set).</summary>
         public int DayNumber => days.Count > 0 ? dayIndex + 1 : 0;
+        /// <summary>The day after this one (the last day repeats).</summary>
+        public int NextDayNumber => days.Count > 0 ? Mathf.Min(dayIndex + 1, days.Count - 1) + 1 : 0;
+        public DayBreak DayBreakScreen => dayBreakScreen;
+        /// <summary>Extra coins on every drink served (the store's tip jar).</summary>
+        public int TipBonus { get; private set; }
         public int DayCoins { get; private set; }
         public int DayServed { get; private set; }
         public PayRules Pay => pay;
@@ -125,6 +135,7 @@ namespace MoonlitTails.Gameplay
         int lastCustomer = -1, pathIndex, dayIndex, visitIndex;
         float phaseUntil, walked;
         readonly HashSet<string> orderedToday = new HashSet<string>();
+        readonly Dictionary<int, (string name, string thanks)> gifts = new Dictionary<int, (string, string)>();
         FloatingLabel dayCard;
 
         // ------------------------------------------------------------------ start
@@ -220,7 +231,7 @@ namespace MoonlitTails.Gameplay
                 case Visit.WalkingIn: if (Walk(+1)) Order(); break;
                 case Visit.Served: if (Time.time >= phaseUntil) { Phase = Visit.WalkingOut; pathIndex = walkPath.Length - 2; } break;
                 case Visit.WalkingOut: if (Walk(-1)) GoAway(); break;
-                case Visit.DayOver: if (Time.time >= phaseUntil) NextDay(); break;
+                case Visit.DayOver: if (!dayBreakScreen && Time.time >= phaseUntil) NextDay(); break;
             }
         }
 
@@ -228,9 +239,53 @@ namespace MoonlitTails.Gameplay
         void EndDay()
         {
             Phase = Visit.DayOver;
+            if (dayBreakScreen) { dayBreakScreen.Open(this); return; }
             phaseUntil = Time.time + dayBreak;
             if (dayCard) dayCard.Flash($"<b>Day {DayNumber} done</b>\n{GameVisuals.CoinIcon} {DayCoins}    {GameVisuals.GlassIcon} {DayServed}", GameVisuals.Ink, dayBreak);
         }
+
+        /// <summary>Starts the next day if this one is over. The Day Break screen calls it from Next day.</summary>
+        public void BeginNextDay()
+        {
+            if (Phase == Visit.DayOver) NextDay();
+        }
+
+        /// <summary>Ends the day now: the customer in the bar (if any) leaves without their drink. For tests and the demo.</summary>
+        public void EndDayNow()
+        {
+            if (days.Count == 0 || Phase == Visit.DayOver) return;
+            if (Current >= 0)
+            {
+                var c = states[Current];
+                c.Bubble.Flash("", GameVisuals.Ink, 0f);
+                c.Order = null;
+                ShowTicket(Current);
+                c.Body.gameObject.SetActive(false);
+                Current = -1;
+            }
+            visitIndex = days[dayIndex].customers.Length;
+            EndDay();
+        }
+
+        // ------------------------------------------------------------------ the store
+        /// <summary>Takes coins from the purse. False (and nothing taken) if there aren't enough.</summary>
+        public bool Spend(int coins)
+        {
+            if (coins < 0 || coins > Money) return false;
+            Money -= coins;
+            return true;
+        }
+
+        /// <summary>Is there a gift waiting for this customer's next visit?</summary>
+        public bool GiftWaiting(int seat) => gifts.ContainsKey(seat);
+
+        /// <summary>A gift for a customer: on their next visit they say <paramref name="thanks"/> and tip double for that drink.</summary>
+        public void WrapGift(int seat, string giftName, string thanks)
+        {
+            if (seat >= 0 && seat < states.Count) gifts[seat] = (giftName, thanks);
+        }
+
+        public void AddTipBonus(int coins) => TipBonus += Mathf.Max(0, coins);
 
         void NextDay()
         {
@@ -291,10 +346,18 @@ namespace MoonlitTails.Gameplay
             if (!OrderGenerator.TryGenerate(rng, glasses, garnishColors, out var order, settings)) return;
             if (!string.IsNullOrEmpty(order.Name)) orderedToday.Add(order.Name);
             order.Tip = pay.RollTip(rng);
+            string hello = Pick(c.Profile.greetings);
+            if (gifts.TryGetValue(Current, out var gift))
+            {
+                gifts.Remove(Current);
+                c.GiftsReceived++;
+                order.Tip *= 2;
+                hello = $"<color=#FFB3C7>{gift.thanks}</color>\n<size=80%>({gift.name}: tip x2 today)</size>";
+            }
             c.Order = order;
             c.Missed = false;
             string ask = string.IsNullOrEmpty(order.Name) ? "" : $"\n<color=#FFE699>I'd like a <b>{order.Name}</b>.</color>";
-            Say(Current, Pick(c.Profile.greetings) + ask, GameVisuals.Ink, 7f);
+            Say(Current, hello + ask, GameVisuals.Ink, 7f);
             ShowTicket(Current);
         }
 
@@ -375,7 +438,7 @@ namespace MoonlitTails.Gameplay
             string points = penalties == 1 ? "1 penalty" : $"{penalties} penalties";
             if (pay.Accepts(penalties))
             {
-                int coins = pay.Pay(c.Order.Tip, penalties);
+                int coins = pay.Pay(c.Order.Tip, penalties) + TipBonus;
                 ServedCount++;
                 DayServed++;
                 Money += coins;

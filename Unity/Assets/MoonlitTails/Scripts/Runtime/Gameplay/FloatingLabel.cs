@@ -4,6 +4,7 @@ using MoonlitTails.Drinks;
 using TMPro;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
+using UnityEngine.XR.Interaction.Toolkit;
 
 namespace MoonlitTails.Gameplay
 {
@@ -30,13 +31,21 @@ namespace MoonlitTails.Gameplay
         public float height = 0.12f;
         [Tooltip("Show only while a hand is within this many metres of the thing it labels (0 = always show). A message shows anyway while it lasts.")]
         public float showNearHand = 0f;
+        [Tooltip("Show only on the one labelled thing a hand is over: of all the labels with this on, each hand shows just the nearest, and only while the hand is within Show Near Hand of its collider (not of the label).")]
+        public bool nearestOnly;
+        /// <summary>Is the label showing right now (near a hand, or always)?</summary>
+        public bool Showing => content && content.gameObject.activeSelf;
 
         float messageUntil;
         bool backdropFits;
         Camera cam;
 
-        static readonly List<Transform> hands = new List<Transform>();
+        static readonly List<XRBaseInteractor> hands = new List<XRBaseInteractor>();
         static float handsFoundAt = float.NegativeInfinity;
+        static readonly List<FloatingLabel> nearestGroup = new List<FloatingLabel>();
+        static readonly HashSet<FloatingLabel> picked = new HashSet<FloatingLabel>();
+        static int pickedFrame = -1;
+        Collider[] targetColliders;
 
         /// <summary>The camera this label turns to face. Defaults to <see cref="Camera.main"/>; the demo recorder sets its own.</summary>
         public Camera ViewCamera { get => cam; set => cam = value; }
@@ -91,8 +100,12 @@ namespace MoonlitTails.Gameplay
             if (taste != null) bars.Show(taste.Value, caption);
         }
 
+        void OnEnable() { if (nearestOnly && !nearestGroup.Contains(this)) nearestGroup.Add(this); }
+        void OnDisable() => nearestGroup.Remove(this);
+
         void LateUpdate()
         {
+            if (nearestOnly && !nearestGroup.Contains(this)) nearestGroup.Add(this);   // set after OnEnable, by whoever made the label
             if (!target) { Destroy(gameObject); return; }   // the thing it labelled is gone
             if (!cam) cam = Camera.main;
             transform.position = target.position + Vector3.up * height;
@@ -107,8 +120,8 @@ namespace MoonlitTails.Gameplay
                 messageUntil = 0;
                 backdropFits = false;
             }
-            bool show = target.gameObject.activeInHierarchy
-                        && (showNearHand <= 0f || messageUntil > 0 || HandWithin(target.position + Vector3.up * (height * 0.5f), showNearHand));
+            bool near = nearestOnly ? Picked(this) : HandWithin(target.position + Vector3.up * (height * 0.5f), showNearHand);
+            bool show = target.gameObject.activeInHierarchy && (showNearHand <= 0f || messageUntil > 0 || near);
             if (content.gameObject.activeSelf != show) content.gameObject.SetActive(show);
             if (show && !backdropFits) FitBackdrop();
         }
@@ -152,9 +165,61 @@ namespace MoonlitTails.Gameplay
         {
             if (Time.unscaledTime - handsFoundAt > 2f) FindHands();   // looked up again now and then, in case the rig changes
             for (int i = 0; i < hands.Count; i++)
-                if (hands[i] && hands[i].gameObject.activeInHierarchy && (hands[i].position - point).sqrMagnitude < distance * distance)
+                if (Live(hands[i]) && (hands[i].transform.position - point).sqrMagnitude < distance * distance)
                     return true;
             return false;
+        }
+
+        static bool Live(XRBaseInteractor i) => i && i.isActiveAndEnabled;
+
+        /// <summary>
+        /// Is this label the one its hand is over? Worked out once a frame for all the <see cref="nearestOnly"/> labels:
+        /// for each hand (all its interactors together), the label whose collider is nearest, if within its Show Near Hand.
+        /// </summary>
+        static bool Picked(FloatingLabel label)
+        {
+            if (pickedFrame != Time.frameCount)
+            {
+                pickedFrame = Time.frameCount;
+                picked.Clear();
+                if (Time.unscaledTime - handsFoundAt > 2f) FindHands();
+                for (int side = 0; side < 3; side++)   // left, right, and anything that isn't either
+                {
+                    FloatingLabel best = null;
+                    float bestDistance = float.MaxValue;
+                    for (int h = 0; h < hands.Count; h++)
+                    {
+                        var hand = hands[h];
+                        if (!Live(hand) || Side(hand) != side) continue;
+                        Vector3 p = hand.transform.position;
+                        for (int i = 0; i < nearestGroup.Count; i++)
+                        {
+                            var l = nearestGroup[i];
+                            if (!l || !l.target || !l.target.gameObject.activeInHierarchy) continue;
+                            float d = l.DistanceTo(p);
+                            if (d < l.showNearHand && d < bestDistance) { bestDistance = d; best = l; }
+                        }
+                    }
+                    if (best) picked.Add(best);
+                }
+            }
+            return picked.Contains(label);
+        }
+
+        static int Side(XRBaseInteractor i) => i.handedness == InteractorHandedness.Left ? 0 : i.handedness == InteractorHandedness.Right ? 1 : 2;
+
+        /// <summary>How far a point is from the outside of the labelled thing (0 inside it), or from its pivot if it has no collider.</summary>
+        float DistanceTo(Vector3 p)
+        {
+            targetColliders ??= target.GetComponentsInChildren<Collider>();
+            float best = float.MaxValue;
+            for (int i = 0; i < targetColliders.Length; i++)
+            {
+                var c = targetColliders[i];
+                if (!c || !c.enabled || c.isTrigger) continue;
+                best = Mathf.Min(best, Vector3.Distance(p, c.ClosestPoint(p)));
+            }
+            return best < float.MaxValue ? best : Vector3.Distance(p, target.position);
         }
 
         static void FindHands()
@@ -162,7 +227,7 @@ namespace MoonlitTails.Gameplay
             handsFoundAt = Time.unscaledTime;
             hands.Clear();
             foreach (var i in FindObjectsByType<XRBaseInteractor>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-                if (i is NearFarInteractor || i is XRDirectInteractor || i is XRPokeInteractor) hands.Add(i.transform);
+                if (i is NearFarInteractor || i is XRDirectInteractor || i is XRPokeInteractor) hands.Add(i);
         }
     }
 

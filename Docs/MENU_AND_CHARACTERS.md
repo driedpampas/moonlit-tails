@@ -4,25 +4,25 @@ Everything the game has so far, and the characters the team has written. The ing
 
 ## Ingredients
 
-Every ingredient has three taste stats: Bitter, Sweet and Sour. One pour is 1 unit. Until the bar gets its own models, each ingredient uses an existing bottle or carton.
+Every ingredient has three taste stats: Bitter, Sweet and Sour. One pour is 1 unit. Each ingredient has its own bottle in the bar, with its name on the label (`PROP_Bottle_<Ingredient>`, see [Ingredients and bottles](DRINK_GAME.md#where-things-live)).
 
-| Ingredient | Type | Bitter | Sweet | Sour | Prop in the bar |
-|---|---|---:|---:|---:|---|
-| Whiskey | Base | +1 | 0 | 0 | Rum bottle |
-| Bourbon | Base | 0 | +1 | 0 | Vodka bottle |
-| Tequila | Base | 0 | 0 | +1 | Tequila bottle |
-| Tonic Water | Bitter | +1 | 0 | 0 | Tonic carton |
-| Orange Peel | Bitter | +2 | 0 | +1 | Triple Sec bottle |
-| Espresso | Bitter | +2 | -1 | 0 | Gin bottle |
-| Black Tea | Bitter | +3 | -1 | -1 | Violet bottle |
-| Syrup | Sweet | 0 | +1 | 0 | Peach Syrup bottle |
-| Cola | Sweet | +1 | +2 | 0 | Cola carton |
-| Dark Caramel | Sweet | 0 | +2 | -1 | Milk carton |
-| Grenadine | Sweet | -2 | +3 | 0 | Grenadine bottle |
-| Lime Juice | Sour | 0 | 0 | +1 | Soda carton |
-| Apple Cider | Sour | 0 | +1 | +2 | Juice carton |
-| Grapefruit Acid | Sour | 0 | -1 | +2 | Melon Liqueur bottle |
-| Sour Mix | Sour | -1 | -1 | +3 | Blue Curaçao bottle |
+| Ingredient | Type | Bitter | Sweet | Sour |
+|---|---|---:|---:|---:|
+| Whiskey | Base | +1 | 0 | 0 |
+| Bourbon | Base | 0 | +1 | 0 |
+| Tequila | Base | 0 | 0 | +1 |
+| Tonic Water | Bitter | +1 | 0 | 0 |
+| Orange Peel | Bitter | +2 | 0 | +1 |
+| Espresso | Bitter | +2 | -1 | 0 |
+| Black Tea | Bitter | +3 | -1 | -1 |
+| Syrup | Sweet | 0 | +1 | 0 |
+| Cola | Sweet | +1 | +2 | 0 |
+| Dark Caramel | Sweet | 0 | +2 | -1 |
+| Grenadine | Sweet | -2 | +3 | 0 |
+| Lime Juice | Sour | 0 | 0 | +1 |
+| Apple Cider | Sour | 0 | +1 | +2 |
+| Grapefruit Acid | Sour | 0 | -1 | +2 |
+| Sour Mix | Sour | -1 | -1 | +3 |
 
 **Extras.** Ice makes a drink Cold. Garnishes go on the rim: Blueberry, Cherry, Lemon, Lime, Mint, Orange.
 
@@ -136,7 +136,7 @@ How each one replaces the drink on the sheet:
 |---|---|---|
 | Neon Storm | Cold brew + ginger syrup + crushed ice, in a mug | A spiked cold brew. Espresso for the cold brew, Cola for the ginger kick, Ice for the crushed ice. |
 | Spirit Order | Cranberry juice + strawberry syrup + chocolate syrup, in a stemmed glass | Grenadine for the red fruit, Dark Caramel for the chocolate. Layered, because she loves vibrant colours. |
-| Golden Standard | Lemon juice + orange juice + simple syrup, in a stemmed glass | A margarita. Lime Juice for the lemon, Orange Peel (the Triple Sec bottle) for the orange, and the same Syrup. |
+| Golden Standard | Lemon juice + orange juice + simple syrup, in a stemmed glass | A margarita. Lime Juice for the lemon, Orange Peel for the orange, and the same Syrup. |
 | Cozy Cup | Milk + chocolate syrup + cream, in a warm mug | A bourbon hot chocolate. Dark Caramel (the milk carton) for the milk and chocolate, Syrup for the extra sweetness, and no ice. |
 
 What they love and hate, in game terms:

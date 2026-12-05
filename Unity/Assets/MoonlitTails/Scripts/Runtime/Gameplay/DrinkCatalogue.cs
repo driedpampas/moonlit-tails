@@ -202,9 +202,9 @@ namespace MoonlitTails.Gameplay
                 string markEnd = isCurrent ? "</color>" : "";
                 string cold = r.Cold ? "Cold" : "No ice";
                 string garnish = r.Color ?? "No garnish";
-                string stats = $"<color=#E0A070>B{GameVisuals.Signed(r.Stats.Bitter)}</color> " +
-                               $"<color=#FF9CC8>Sw{GameVisuals.Signed(r.Stats.Sweet)}</color> " +
-                               $"<color=#E5EC70>So{GameVisuals.Signed(r.Stats.Sour)}</color>";
+                string stats = $"{GameVisuals.BitterIcon}<color=#E0A070>{GameVisuals.Signed(r.Stats.Bitter)}</color> " +
+                               $"{GameVisuals.SweetIcon}<color=#FF9CC8>{GameVisuals.Signed(r.Stats.Sweet)}</color> " +
+                               $"{GameVisuals.SourIcon}<color=#E5EC70>{GameVisuals.Signed(r.Stats.Sour)}</color>";
                 sb.AppendLine($"{mark}<b>{i + 1}. {r.Name}</b>{markEnd}  <size=78%>[{r.Method} · {r.GlassVariant} · {cold} · {garnish}]  {stats}</size>");
                 sb.AppendLine($"<size=75%><color=#D8D8D8>   {r.Steps}</color></size>");
                 if (i < end - 1) sb.AppendLine("<size=35%> </size>");
@@ -224,9 +224,9 @@ namespace MoonlitTails.Gameplay
                 string kind = ing.Kind == IngredientKind.Base ? "Base" : "Mod";
                 sb.AppendLine(
                     $"<b>{ing.DisplayName}</b> <size=75%>({kind}, density {t.BaseValue})</size>  " +
-                    $"<color=#E0A070>B{GameVisuals.Signed(t.Bitter)}</color>  " +
-                    $"<color=#FF9CC8>Sw{GameVisuals.Signed(t.Sweet)}</color>  " +
-                    $"<color=#E5EC70>So{GameVisuals.Signed(t.Sour)}</color>");
+                    $"{GameVisuals.BitterIcon}<color=#E0A070>{GameVisuals.Signed(t.Bitter)}</color>  " +
+                    $"{GameVisuals.SweetIcon}<color=#FF9CC8>{GameVisuals.Signed(t.Sweet)}</color>  " +
+                    $"{GameVisuals.SourIcon}<color=#E5EC70>{GameVisuals.Signed(t.Sour)}</color>");
             }
             return sb.ToString();
         }
