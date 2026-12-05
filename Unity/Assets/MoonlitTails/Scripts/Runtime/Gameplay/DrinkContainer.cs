@@ -322,12 +322,14 @@ namespace MoonlitTails.Gameplay
                     Label.Flash(method == MixMethod.Stir ? "Stirred!" : "Shaken!", GameVisuals.Good);
                     break;
                 case MixOutcome.WrongMethod:
+                    Mishaps.Report(transform.position);
                     var need = Mixing.RequiredMethod(parts[0], parts[1]);
                     Label.Flash(need == MixMethod.Stir
                         ? "Nothing happens: same density, stir it"
                         : "Nothing happens: different density, shake it", GameVisuals.Bad);
                     break;
                 default:
+                    Mishaps.Report(transform.position);
                     Label.Flash("Can't mix an ingredient with itself", GameVisuals.Bad);
                     break;
             }
@@ -399,6 +401,7 @@ namespace MoonlitTails.Gameplay
         public override void Dump()
         {
             if (IsEmpty && !Cold && !Garnish) return;
+            Mishaps.Report(transform.position);
             Clear();
             Label.Flash("Emptied", GameVisuals.Ink, 1.5f);
         }

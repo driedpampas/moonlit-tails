@@ -110,6 +110,24 @@ The team's rules (29 Nov 2026). For example, an order for 1 / 2 / 0, Cold, Lime 
 
 The +/− adjustment panel stays, so you can still fix a stat before serving. The tip range (8 to 15) is a placeholder: change it, and the percentages, on the `Drink Game` object under **Money**. The list of percentages also sets when a customer refuses: one penalty more than the list covers. The rules are `Finishing.Penalties` and `PayRules` in `Scripts/Drinks/Finishing.cs`.
 
+## Faces
+
+Customers react with their eyes. Every character uses the same small set of cartoon eyes, so a new character gets them all without new art.
+
+| Expression | When |
+|---|---|
+| **Happy** `^ ^`, with hearts and sparkles floating up | A perfect drink (0 penalties). A "close enough" drink gets no reaction. Also when you **wave** at them (see below). |
+| **Sparkle**: a star on each eye, with sparkles and hearts | They arrive to a gift you bought them. |
+| **Confused**: a head tilt and a **?** beside the head | They refuse a drink. Polite, never cross. |
+| **Shocked** `O O` | You drop something on the floor, pour a drink out over nothing, or a mix fails (wrong method, or an ingredient with itself). Only the customer at the bar reacts. |
+| **Side-eye**, **Shy** (blush), **Wince** `> <` | Story beats only: start a story line or greeting with a tag, like `[shy] I've never told anyone this.` The tag isn't shown. Any expression name works as a tag (`[side-eye]`, `[shy]`, `[wince]`, `[happy]`...). On a perfect drink the happy face comes first, then the tagged mood. |
+
+**Waving.** Raise an empty hand to about head height in front of you and swing it side to side (left, right, left within a second and a half, about 7 cm each way). The customer walking in or waiting at the bar smiles and says hi; their order stays in the bubble under the hello. Once per visit. A hand holding something never counts, so shaking a drink isn't a wave. It only runs while a customer is walking in or waiting, and stops once they've waved back; it reads the two hand positions and does a few sums, no physics. The settings (swing size, turns, time window, how far below the eyes still counts, the hellos) are **Wave** and **Wave Hellos** on the `Drink Game` object; the code is `Gameplay/WaveDetector.cs`.
+
+Each expression lasts a few seconds, then the normal eyes come back and keep blinking. The eyes are flat sprites over the blank face: while one shows, the character's own eye parts (the materials with "Eye" in their names) are hidden. Sparkle and Confused keep the character's own eyes.
+
+To give a new character faces, add the *Face Expressions* component to the root of its prefab. It finds the eyes by itself when added (or from its menu: **Find eyes**), from the eye materials and the `Head` bone. The sprites are one 512 px sheet, `Resources/Moonlit/Expressions.png`, drawn by `Characters/Expressions/Source~/make_expressions.py` (run it with Python and Pillow after changing a drawing), with one material, `Resources/Moonlit/Expressions.mat`. To trigger an expression from code, call `DrinkGame.Face(seat, expression, seconds)`, or `Show` on the component. To report another kind of accident, call `Mishaps.Report(position)`.
+
 ## Where things live
 
 | Folder or file | What |
@@ -119,6 +137,7 @@ The +/− adjustment panel stays, so you can still fix a stat before serving. Th
 | `Gameplay/DrinkGame.cs` | The night at the bar: customers coming and going, orders, tickets, serving, and the reset. It's on the `Drink Game` object in the scene, where the customers, their **Walk Path**, the serve panel, the reset button and the chalkboard text are set. The walk path is a list of markers from the door to the bar (`MK_Spawn_L`, `MK_Queue_L1`, `MK_CustomerApproach`, `MK_CustomerSpot_C`): move a marker or add one to change the way in. Walk speed, the bob, and the waits are fields next to it. The rules sign on the back wall is just a prefab in the scene; no script uses it. |
 | `Gameplay/ServeStation.cs` | The serve coaster and its panel (`Prefabs/UI/ServePanel.prefab`): the coaster snap, the taste readout, the adjustment buttons, the bell (which serves), the always-visible day, coins and drinks counter, and serve result/penalty feedback. |
 | `Gameplay/DayBreak.cs` | The pause between days (`Prefabs/UI/DayBreakPanel.prefab`): the fade to black, the day's summary, the store, gifts and the tip jar. See [Between days](#between-days). |
+| `Scripts/VRCharacters/Runtime/FaceExpressions.cs` | The customers' eye expressions. See [Faces](#faces). |
 | `Gameplay/DrinkCatalogue.cs` | The paged in-world Drink Catalogue board (`Prefabs/UI/DrinkCatalogue.prefab`): browse the 4 character signatures, 95 daily recipes (`Scripts/Drinks/Recipes.cs`), and ingredient stats with poke buttons, or jump straight to the current customer's order. |
 | `Prefabs/UI/` | The serve panel (`ServePanel.prefab`), the paged drink catalogue (`DrinkCatalogue.prefab`), the rules sign (`RulesSign.prefab`), the Day Break panel (`DayBreakPanel.prefab`), and their flat-colour materials. The reset button and the chalkboard text are plain objects under `Drink Game` in the scene. |
 | `Environment/Bar/Props/Bottles/` | The ingredient bottles' meshes, materials and label atlas, and in `Source~/` what they're made from (see below). |
@@ -151,7 +170,7 @@ Then run **Tools > Moonlit Tails > Automation > Check Scene** to see it listed.
 
 - **Rules:** `cd Tests/DrinkRules.Tests && dotnet run`. If the .NET workload resolver is broken on your machine, run `MSBuildEnableWorkloadResolver=false dotnet run` instead.
 - **Tools > Moonlit Tails > Automation > Check Scene:** lists which prop got which role, warns about anything missing, checks the bar pieces, and checks that the Drink Game object and the serve panel are fully wired.
-- **Tools > Moonlit Tails > Automation > Play Smoke Test:** plays the scene and makes drinks by moving the real props: pours, mixing, stirring, the shaker cap, a mixed and a layered glass, ice, garnish, adjustments, serving, the coaster snap and the reset button. It also checks Day 1's first customer ordering a Day 1 named catalogue drink, the Drink Catalogue poke buttons, the customer loop (full tip on 0 penalties, 75% tip on 1 penalty, refused drink served by bell paying 0 and staying in the glass), and floor recovery. It checks that a hand shows only the tag of the bottle it's over. It also runs the pause between days: the fade to black, the summary, buying in the store (and not buying what you can't afford or already have), Next day, and a gift's double tip and the tip jar's coins on the next day. It presses the panel buttons, catalogue buttons, the day break buttons, the bell and the reset button through their XR Interaction Toolkit events.
+- **Tools > Moonlit Tails > Automation > Play Smoke Test:** plays the scene and makes drinks by moving the real props: pours, mixing, stirring, the shaker cap, a mixed and a layered glass, ice, garnish, adjustments, serving, the coaster snap and the reset button. It also checks Day 1's first customer ordering a Day 1 named catalogue drink, the Drink Catalogue poke buttons, the customer loop (full tip on 0 penalties, 75% tip on 1 penalty, refused drink served by bell paying 0 and staying in the glass), and floor recovery. It checks that a hand shows only the tag of the bottle it's over, and the customers' faces: confused at a refused drink, shocked when a drink is poured out, no reaction to "close enough", sparkling at a gift and happy at a perfect drink. It waves a stand-in hand: a low swing at the counter doesn't count, a raised one gets a smile and a hello. It also runs the pause between days: the fade to black, the summary, buying in the store (and not buying what you can't afford or already have), Next day, and a gift's double tip and the tip jar's coins on the next day. It presses the panel buttons, catalogue buttons, the day break buttons, the bell and the reset button through their XR Interaction Toolkit events.
 - **Headless:** run the smoke test from a terminal. Exit code 0 means it passed.
   ```
   Unity -batchmode -nographics -projectPath Unity -executeMethod MoonlitTails.EditorTools.DrinkPlaySmokeTest.RunBatch -logFile -

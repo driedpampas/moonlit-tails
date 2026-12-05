@@ -64,7 +64,7 @@ Use only the ingredients, glasses and garnishes in [MENU_AND_CHARACTERS.md](../M
 | Last customer of the night | |
 
 ## 8. Story
-- **Mini story over 3 visits** (one line each):
+- **Mini story over 3 visits** (one line each). A line can start with a mood tag for their eyes: `[side-eye]`, `[shy]` or `[wince]` (see Faces in DRINK_GAME.md):
   1.
   2.
   3.

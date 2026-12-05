@@ -6,6 +6,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using VRCharacters;
 
 namespace MoonlitTails.Gameplay
 {
@@ -44,10 +45,16 @@ namespace MoonlitTails.Gameplay
             public Transform Body { get; internal set; }
             public Transform TicketSpot { get; internal set; }
             public FloatingLabel Bubble { get; internal set; }
+            /// <summary>Their eye expressions, or null if the character model has none.</summary>
+            public FaceExpressions Face { get; internal set; }
             public FloatingLabel Ticket { get; internal set; }
             public DrinkOrder Order { get; internal set; }
             public int StoryIndex { get; internal set; }
             public bool Missed { get; internal set; }
+            /// <summary>Waved at (and waved back) this visit.</summary>
+            public bool WavedThisVisit { get; internal set; }
+            /// <summary>What they said when they ordered, so a wave hello can keep it on screen.</summary>
+            internal string OrderLine;
             /// <summary>Gifts they've been given so far.</summary>
             public int GiftsReceived { get; internal set; }
         }
@@ -94,6 +101,9 @@ namespace MoonlitTails.Gameplay
         [SerializeField] ServeStation serve;
         [Tooltip("Where the player stands (MK_PlayerStart).")]
         [SerializeField] Transform playerSpot;
+        [Tooltip("Waving at a customer: an empty hand raised to head height, swinging side to side. They smile and say hi, once a visit.")]
+        [SerializeField] WaveDetector wave = new WaveDetector();
+        [SerializeField] string[] waveHellos = { "Hi!", "Oh, hi!", "Hey there!" };
         [SerializeField] IceScoop iceScoop;
         [Tooltip("Pressing it puts every prop back where it started.")]
         [SerializeField] XRBaseInteractable resetButton;
@@ -122,6 +132,7 @@ namespace MoonlitTails.Gameplay
         public Visit Phase { get; private set; }
         public ServeStation Station => serve;
         public Transform PlayerSpot => playerSpot;
+        public WaveDetector Wave => wave;
         public IceScoop IceScoop => iceScoop;
         public Transform MenuBoardText => menuBoardText;
         public Transform ResetButtonObject => resetButton ? resetButton.transform : null;
@@ -162,7 +173,8 @@ namespace MoonlitTails.Gameplay
                 if (!seat.body) continue;
                 var profile = seat.profile;
                 if (!profile) { profile = CustomerProfile.Fallback(seat.body.name); runtimeProfiles.Add(profile); }
-                var s = new SeatState { Profile = profile, Body = seat.body, TicketSpot = seat.ticketSpot };
+                var s = new SeatState { Profile = profile, Body = seat.body, TicketSpot = seat.ticketSpot,
+                                        Face = seat.body.GetComponentInChildren<FaceExpressions>(true) };
                 s.Bubble = FloatingLabel.Create(seat.body, HeadHeight(seat.body) + 0.24f, 0.48f);
                 s.Bubble.ConfigureDialogueBubble(0.48f, 1.05f);
                 if (seat.ticketSpot)
@@ -185,8 +197,8 @@ namespace MoonlitTails.Gameplay
                       $"{states.Count} customers.");
         }
 
-        void OnEnable() => HookReset(true);
-        void OnDisable() => HookReset(false);
+        void OnEnable() { HookReset(true); Mishaps.Happened += OnMishap; }
+        void OnDisable() { HookReset(false); Mishaps.Happened -= OnMishap; }
 
         void OnDestroy()
         {
@@ -225,6 +237,7 @@ namespace MoonlitTails.Gameplay
             }
 
             if (!ordersEnabled || states.Count == 0) return;
+            WatchForWave();
             switch (Phase)
             {
                 case Visit.Away: if (Time.time >= phaseUntil) ComeIn(); break;
@@ -313,6 +326,9 @@ namespace MoonlitTails.Gameplay
             body.gameObject.SetActive(true);
             pathIndex = 1;
             walked = 0f;
+            states[Current].WavedThisVisit = false;
+            states[Current].OrderLine = null;
+            wave.Restart();
             Phase = Visit.WalkingIn;
         }
 
@@ -346,9 +362,11 @@ namespace MoonlitTails.Gameplay
             if (!OrderGenerator.TryGenerate(rng, glasses, garnishColors, out var order, settings)) return;
             if (!string.IsNullOrEmpty(order.Name)) orderedToday.Add(order.Name);
             order.Tip = pay.RollTip(rng);
-            string hello = Pick(c.Profile.greetings);
+            string hello = FaceExpressions.TakeTag(Pick(c.Profile.greetings), out var mood);
+            if (mood.HasValue) Face(Current, mood.Value, StoryMoodSeconds);
             if (gifts.TryGetValue(Current, out var gift))
             {
+                Face(Current, Expression.Sparkle, 3.5f);
                 gifts.Remove(Current);
                 c.GiftsReceived++;
                 order.Tip *= 2;
@@ -357,8 +375,33 @@ namespace MoonlitTails.Gameplay
             c.Order = order;
             c.Missed = false;
             string ask = string.IsNullOrEmpty(order.Name) ? "" : $"\n<color=#FFE699>I'd like a <b>{order.Name}</b>.</color>";
-            Say(Current, hello + ask, GameVisuals.Ink, 7f);
+            c.OrderLine = hello + ask;
+            Say(Current, c.OrderLine, GameVisuals.Ink, 7f);
             ShowTicket(Current);
+        }
+
+        /// <summary>
+        /// While a customer walks in or waits at the bar, a wave makes them smile and say hi, once a visit. Cheap: only
+        /// two hand positions a frame, and nothing at all once they've waved back.
+        /// </summary>
+        void WatchForWave()
+        {
+            if (Current < 0 || (Phase != Visit.WalkingIn && Phase != Visit.AtBar)) return;
+            var c = states[Current];
+            if (c.WavedThisVisit || !wave.Tick(Time.time)) return;
+            WaveBack(Current);
+        }
+
+        /// <summary>The customer waves back: a happy face and a hello (their order stays in the bubble). Used by tests too.</summary>
+        public void WaveBack(int seat)
+        {
+            var c = states[seat];
+            if (c.WavedThisVisit) return;
+            c.WavedThisVisit = true;
+            Face(seat, Expression.Happy, 2.5f);
+            string hi = waveHellos.Length > 0 ? Pick(waveHellos) : "Hi!";
+            bool ordered = !string.IsNullOrEmpty(c.OrderLine);
+            Say(seat, ordered ? hi + "\n" + c.OrderLine : hi, GameVisuals.Ink, ordered ? 6f : 2.5f);
         }
 
         void GoAway()
@@ -409,6 +452,29 @@ namespace MoonlitTails.Gameplay
             c.Ticket.ShowBars(o.Target);
         }
 
+        /// <summary>How long a mood tagged on a story line or greeting shows (seconds).</summary>
+        const float StoryMoodSeconds = 6f;
+
+        /// <summary>Shows an eye expression on a customer, if their model has them.</summary>
+        public void Face(int seat, Expression e, float seconds)
+        {
+            var f = seat >= 0 && seat < states.Count ? states[seat].Face : null;
+            if (f && f.isActiveAndEnabled) f.Show(e, seconds);
+        }
+
+        void FaceThen(int seat, Expression first, float firstSeconds, Expression then, float thenSeconds)
+        {
+            var f = seat >= 0 && seat < states.Count ? states[seat].Face : null;
+            if (f && f.isActiveAndEnabled) f.ShowThen(first, firstSeconds, then, thenSeconds);
+        }
+
+        /// <summary>Something dropped, spilled or botched: the customer at the bar looks shocked.</summary>
+        void OnMishap(Vector3 where)
+        {
+            if (Current < 0 || (Phase != Visit.AtBar && Phase != Visit.Served)) return;
+            Face(Current, Expression.Shocked, 2f);
+        }
+
         /// <summary>Shows a line in a customer's speech bubble.</summary>
         public void Say(int seat, string text, Color color, float seconds)
         {
@@ -445,6 +511,11 @@ namespace MoonlitTails.Gameplay
                 DayCoins += coins;
                 var story = c.Profile.story;
                 string line = c.StoryIndex < story.Length ? story[c.StoryIndex++] : c.Profile.storyDone;
+                line = FaceExpressions.TakeTag(line, out var mood);
+                // A perfect drink gets the happy face; "close enough" gets no reaction. Then the story line's mood, if tagged.
+                if (penalties == 0 && mood.HasValue) FaceThen(best, Expression.Happy, 2f, mood.Value, StoryMoodSeconds);
+                else if (penalties == 0) Face(best, Expression.Happy, 3f);
+                else if (mood.HasValue) Face(best, mood.Value, StoryMoodSeconds);
                 string reaction = penalties == 0
                     ? $"{Pick(c.Profile.thanks)} +{coins}{GameVisuals.CoinIcon}"
                     : $"Close enough — I'll take it. +{coins}{GameVisuals.CoinIcon} <size=80%>({points})</size>";
@@ -459,6 +530,7 @@ namespace MoonlitTails.Gameplay
             }
 
             c.Missed = true;
+            Face(best, Expression.Confused, 3f);   // polite: a puzzled tilt and a question mark
             Say(best, Pick(c.Profile.wrong) + $"\n<size=80%>{points}: {detail}</size>", GameVisuals.Bad, 8f);
             ShowTicket(best);
             summary = $"{c.DisplayName} refused it ({points})\n<size=75%>{detail}</size>";

@@ -15,7 +15,9 @@ namespace MoonlitTails
         {
             var prop = other.GetComponentInParent<PropRespawn>();
             if (!prop || prop.Attached || prop.IsHeld) return;
+            Vector3 where = prop.transform.position;
             prop.ResetToHome();
+            Mishaps.Report(where);
         }
     }
 }

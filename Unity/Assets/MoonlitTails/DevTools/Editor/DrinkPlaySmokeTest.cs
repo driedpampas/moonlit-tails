@@ -9,6 +9,7 @@ using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
+using VRCharacters;
 
 namespace MoonlitTails.EditorTools
 {
@@ -363,16 +364,25 @@ namespace MoonlitTails.EditorTools
                     Expect(game.Seats.Any(c => c.Missed), "the customer's ticket now shows a tip");
                     Expect(!rocks.IsEmpty, "a refused drink stays in the glass");
                     Expect(game.Phase == DrinkGame.Visit.AtBar && game.Seats[game.Current].Order != null, "the customer stays and still wants their drink");
+                    Expect(game.Seats.All(c => c.Face != null), "every customer has eye expressions");
+                    var face = game.Seats[game.Current].Face;
+                    Expect(face && face.Current == Expression.Confused, "a refused drink gets a puzzled look, not a frown");
+                    Expect(FaceExpressions.TakeTag("[Side-eye] Who's that?", out var tag) == "Who's that?" && tag == Expression.SideEye,
+                        "a story line can start with a mood tag");
+                    Expect(FaceExpressions.TakeTag("[note] hi", out tag) == "[note] hi" && tag == null, "an unknown tag is left in the line");
                 }),
                 (0.1f, "dump", () => TipOverNothing(rocks, serve + Vector3.up * 0.6f + right * 2f)),
                 (1.6f, "check dump", () =>
                 {
                     Expect(rocks.IsEmpty, "tipping a glass out over nothing empties it");
+                    var face = game.Seats[game.Current].Face;
+                    Expect(face && face.Current == Expression.Shocked, "pouring a drink out makes the customer look shocked");
                     int before = game.ServedCount, coins = game.Money;
                     game.SetOrder(game.Current, new DrinkOrder { Target = new Taste(2, 2, 1), Method = PrepMethod.Layered, GlassVariant = "Rocks", Tip = 12, Hint = "test" });
                     bool accepted = game.TryServe(new ServedDrink { Stats = new Taste(2, 1, 1), Method = PrepMethod.Layered, GlassVariant = "Rocks" }, out _);
                     Expect(accepted && game.ServedCount == before + 1, "a drink with 1 penalty is accepted");
                     Expect(game.Money == coins + 9, "1 penalty pays 75% of the tip");
+                    Expect(face.Current != Expression.Happy, "a \"close enough\" drink gets no happy face");
                 }),
                 (0.1f, "raw into glass", () => { Place(rocks, work - right * 2f); TipOver(tonic, rocks); }),
                 (0.9f, "check raw", () => Expect(rocks.IsEmpty, "raw ingredients can't go straight into a glass")),
@@ -436,6 +446,7 @@ namespace MoonlitTails.EditorTools
                 }),
             })
             .Concat(TagSteps(whiskey, cola, tonic))
+            .Concat(WaveSteps(game))
             .Concat(DayBreakSteps(game))
             .ToList();
         }
@@ -513,6 +524,57 @@ namespace MoonlitTails.EditorTools
             });
         }
 
+        /// <summary>Waving: a raised empty hand swinging side to side gets a smile and a hello, once a visit; a low swing doesn't.</summary>
+        static IEnumerable<(float, string, Action)> WaveSteps(DrinkGame game)
+        {
+            GameObject hand = null;
+            Vector3 centre = default, right = default;
+            int seat = -1;
+            yield return WaitFor(0.5f, "wave: a customer at the bar", () => game.Phase == DrinkGame.Visit.AtBar && !game.Seats[game.Current].WavedThisVisit, 40f,
+                "a customer is waiting at the bar");
+            yield return (0.1f, "wave: low hand", () =>
+            {
+                seat = game.Current;
+                var cam = Camera.main.transform;
+                Vector3 fwd = cam.forward; fwd.y = 0; fwd.Normalize();
+                right = new Vector3(fwd.z, 0f, -fwd.x);
+                centre = cam.position + fwd * 0.35f;
+                hand = new GameObject("Smoke Test Waving Hand");
+                hand.SetActive(false);
+                var trigger = hand.AddComponent<SphereCollider>();
+                trigger.isTrigger = true;
+                trigger.radius = 0.01f;
+                hand.AddComponent<XRDirectInteractor>().handedness = InteractorHandedness.Right;
+                hand.transform.position = centre + Vector3.down * 0.6f;   // down at the counter
+                hand.SetActive(true);
+                game.Wave.Rescan();
+            });
+            for (int i = 0; i < 6; i++)
+            {
+                int k = i;
+                yield return (0.15f, "wave: low swing", () => hand.transform.position = centre + Vector3.down * 0.6f + right * (k % 2 == 0 ? 0.12f : -0.12f));
+            }
+            yield return (0.15f, "wave: check low", () =>
+            {
+                Expect(!game.Seats[seat].WavedThisVisit, "swinging a hand down at the counter isn't a wave");
+                hand.transform.position = centre;   // raised, in front of the face
+            });
+            for (int i = 0; i < 6; i++)
+            {
+                int k = i;
+                yield return (0.15f, "wave: raised swing", () => hand.transform.position = centre + right * (k % 2 == 0 ? 0.12f : -0.12f));
+            }
+            yield return (0.15f, "wave: check", () =>
+            {
+                var c = game.Seats[seat];
+                Expect(c.WavedThisVisit, "waving a raised empty hand gets the customer's attention");
+                Expect(c.Face && c.Face.Current == Expression.Happy, "...and a happy face");
+                Expect(c.Bubble && c.Bubble.Showing, "...and a hello in their bubble");
+                UnityEngine.Object.Destroy(hand);
+                game.Wave.Rescan();
+            });
+        }
+
         /// <summary>The pause between days: the bar goes black, the summary, the store (gifts, the tip jar), Next day.</summary>
         static IEnumerable<(float, string, Action)> DayBreakSteps(DrinkGame game)
         {
@@ -584,11 +646,13 @@ namespace MoonlitTails.EditorTools
                 var seat = game.Seats[game.Current];
                 int tip = game.CurrentOrder.Tip;
                 Expect(seat.GiftsReceived == 1 && !game.GiftWaiting(game.Current), $"{seat.DisplayName} gets their gift on their next visit");
+                Expect(seat.Face && seat.Face.Current == Expression.Sparkle, "...with sparkling eyes");
                 Expect(tip >= 2 * game.Pay.minTip && tip % 2 == 0, $"...and tips double for it ({tip})");
                 int coins = game.Money;
                 game.SetOrder(game.Current, new DrinkOrder { Target = new Taste(1, 1, 1), Method = PrepMethod.Mixed, GlassVariant = "Highball", Tip = 10, Hint = "test" });
                 bool ok = game.TryServe(new ServedDrink { Stats = new Taste(1, 1, 1), Method = PrepMethod.Mixed, GlassVariant = "Highball" }, out _);
                 Expect(ok && game.Money == coins + 10 + bonus, $"the tip jar adds its coins to every drink ({game.Money - coins} for a 10 tip)");
+                Expect(seat.Face.Current == Expression.Happy, "a perfect drink gets the happy face");
             });
         }
 

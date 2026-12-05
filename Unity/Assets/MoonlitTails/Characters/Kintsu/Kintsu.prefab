@@ -1108,6 +1108,7 @@ GameObject:
   - component: {fileID: 1324765293257603255}
   - component: {fileID: 3322263516499236464}
   - component: {fileID: 7625062619468529792}
+  - component: {fileID: 7436849067136932336}
   m_Layer: 0
   m_Name: Kintsu
   m_TagString: Untagged
@@ -1267,6 +1268,7 @@ MonoBehaviour:
   windGustSpeed: 0.7
   referenceRate: 60
   resetDistance: 0.5
+  maxAngle: 35
 --- !u!114 &7625062619468529792
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1285,6 +1287,39 @@ MonoBehaviour:
   openSeconds: {x: 2.5, y: 6}
   closedSeconds: 0.12
   doubleBlinkChance: 0.15
+--- !u!114 &7436849067136932336
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3464284348243251368}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e9eca0cf75a6f2a4099611b7868b5dff, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: VRCharacters.Runtime::VRCharacters.FaceExpressions
+  target: {fileID: 5373537811452586450}
+  eyeMaterialKey: Eye
+  spriteScale: 1.05
+  tiltDegrees: 14
+  defaultSeconds: 2.5
+  head: {fileID: 7442994546983614745}
+  eyeSlots: 000000000500000006000000
+  eyeCentre:
+  - {x: 0.08352585, y: 0.097476095, z: 0.11148035}
+  - {x: -0.08233827, y: 0.09726338, z: 0.11378626}
+  eyeRotation:
+  - {x: -0.018477205, y: 0.12938234, z: 0.0024113297, w: 0.9914197}
+  - {x: -0.010844431, y: -0.11993607, z: -0.0013101887, w: 0.99272156}
+  eyeWidth: 0.09511521
+  headUp: {x: 6.6613376e-16, y: 1, z: 0.000000119209275}
+  headRight: {x: -1, y: 6.6613376e-16, z: 3.1554444e-30}
+  headForward: {x: -7.940932e-23, y: -0.000000119209275, z: 1}
+  irisCentre:
+  - {x: 0.066102184, y: 0.092542425, z: 0.11416996}
+  - {x: -0.06586449, y: 0.09243711, z: 0.11548454}
+  irisWidth: 0.059859987
 --- !u!1 &3769821977782700781
 GameObject:
   m_ObjectHideFlags: 0
