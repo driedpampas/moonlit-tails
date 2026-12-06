@@ -17,6 +17,13 @@ namespace MoonlitTails.Gameplay
         DrinkContainer current;
         Vector3 lastTip;
         float travelled;
+        float lastStirTime = -10f;
+        AudioSource stirSource;
+
+        void OnDisable()
+        {
+            BarAudio.SetLoopPlaying(gameObject, ref stirSource, BarAudio.StirClip, false);
+        }
 
         void Awake()
         {
@@ -38,11 +45,27 @@ namespace MoonlitTails.Gameplay
         {
             Vector3 tip = Tip();
             var vessel = DrinkContainer.FindVesselContaining(tip);
-            if (vessel != current) { current = vessel; travelled = 0; lastTip = tip; return; }
-            if (!vessel) return;
+            if (vessel != current)
+            {
+                current = vessel;
+                travelled = 0;
+                lastTip = tip;
+                BarAudio.SetLoopPlaying(gameObject, ref stirSource, BarAudio.StirClip, false);
+                return;
+            }
+            if (!vessel)
+            {
+                BarAudio.SetLoopPlaying(gameObject, ref stirSource, BarAudio.StirClip, false);
+                return;
+            }
             Vector3 d = tip - lastTip; d.y = 0;
-            travelled += d.magnitude;
+            float dist = d.magnitude;
+            travelled += dist;
             lastTip = tip;
+            if (!vessel.IsEmpty && Time.deltaTime > 0 && dist / Time.deltaTime > 0.05f)
+                lastStirTime = Time.time;
+            bool stirring = !vessel.IsEmpty && (Time.time - lastStirTime) < 0.25f;
+            BarAudio.SetLoopPlaying(gameObject, ref stirSource, BarAudio.StirClip, stirring);
             if (travelled >= stirDistance)
             {
                 travelled = 0;

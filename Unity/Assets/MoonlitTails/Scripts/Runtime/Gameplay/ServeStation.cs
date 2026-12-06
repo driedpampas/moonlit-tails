@@ -191,8 +191,16 @@ namespace MoonlitTails.Gameplay
 
         void Adjust(Taste d)
         {
-            if (!glass) return;
-            if (!glass.TryAdjust(d, out var msg) && msg != null) glass.Label.Flash(msg, GameVisuals.Bad);
+            if (!glass) { BarAudio.PlayError(); return; }
+            if (glass.TryAdjust(d, out var msg))
+            {
+                BarAudio.PlayClick();
+            }
+            else
+            {
+                BarAudio.PlayError();
+                if (msg != null) glass.Label.Flash(msg, GameVisuals.Bad);
+            }
         }
 
         /// <summary>Hands the glass on the coaster to the customers. Ringing the bell calls this.</summary>
@@ -201,13 +209,17 @@ namespace MoonlitTails.Gameplay
             // not while switched off (Start does that when a reference is missing); one ring = one serve, even if two inputs fire
             if (!isActiveAndEnabled || Time.time < serveCooldownUntil) return;
             serveCooldownUntil = Time.time + 0.5f;
+            BarAudio.PlayBell();
             glass = FindGlass();
             if (!glass || glass.IsEmpty)
             {
+                BarAudio.PlayError();
                 info.text = "Put a filled glass on the coaster first";   // stays until what the panel shows changes
                 return;
             }
             bool ok = game.TryServe(glass.ToServed(), out string summary);
+            if (ok) BarAudio.PlaySuccess();
+            else BarAudio.PlayError();
             lastResult = summary;
             lastResultOk = ok;
             lastResultUntil = Time.time + 7f;
