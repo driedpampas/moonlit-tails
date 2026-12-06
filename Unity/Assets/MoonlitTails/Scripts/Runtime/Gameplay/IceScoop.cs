@@ -62,7 +62,7 @@ namespace MoonlitTails.Gameplay
             bool ok = glass.AddIce(out string msg);
             glass.Label.Flash(msg, ok ? GameVisuals.Good : GameVisuals.Bad, 2f);
             if (ok) { SetLoaded(false); refused = null; }
-            else refused = glass;
+            else { refused = glass; BarAudio.PlayError(); }
         }
 
         void SetLoaded(bool on)

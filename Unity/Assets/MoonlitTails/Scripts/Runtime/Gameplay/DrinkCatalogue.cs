@@ -106,10 +106,10 @@ namespace MoonlitTails.Gameplay
             return true;
         }
 
-        void OnPrev(SelectEnterEventArgs _) { if (CanPress()) PrevPage(); }
-        void OnNext(SelectEnterEventArgs _) { if (CanPress()) NextPage(); }
-        void OnSection(SelectEnterEventArgs _) { if (CanPress()) NextSection(); }
-        void OnOrder(SelectEnterEventArgs _) { if (CanPress()) JumpToCurrentOrder(); }
+        void OnPrev(SelectEnterEventArgs _) { if (CanPress()) { BarAudio.PlayClick(); PrevPage(); } }
+        void OnNext(SelectEnterEventArgs _) { if (CanPress()) { BarAudio.PlayClick(); NextPage(); } }
+        void OnSection(SelectEnterEventArgs _) { if (CanPress()) { BarAudio.PlayClick(); NextSection(); } }
+        void OnOrder(SelectEnterEventArgs _) { if (CanPress()) { if (JumpToCurrentOrder()) BarAudio.PlayClick(); else BarAudio.PlayError(); } }
 
         public void PrevPage()
         {

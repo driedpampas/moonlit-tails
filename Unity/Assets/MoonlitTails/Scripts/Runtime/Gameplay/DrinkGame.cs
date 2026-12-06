@@ -192,8 +192,18 @@ namespace MoonlitTails.Gameplay
 
         void OnResetPressed(SelectEnterEventArgs _) => ResetAllProps();
 
+        int lastResetAudioFrame = -1;
+
         /// <summary>Every prop back where it started, including ones in a hand or behind the bar. Contents stay.</summary>
-        public void ResetAllProps() => PropRespawn.ResetAll();
+        public void ResetAllProps()
+        {
+            if (lastResetAudioFrame != Time.frameCount)
+            {
+                lastResetAudioFrame = Time.frameCount;
+                BarAudio.PlayError();
+            }
+            PropRespawn.ResetAll();
+        }
 
         static float HeadHeight(Transform body)
         {

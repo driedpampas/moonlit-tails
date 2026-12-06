@@ -75,6 +75,8 @@ namespace MoonlitTails.Gameplay
         // shake detection
         Vector3 lastPos, lastDir;
         readonly Queue<float> reversals = new Queue<float>();
+        float lastShakeTime = -10f;
+        AudioSource shakeSource;
 
         void Awake()
         {
@@ -100,7 +102,12 @@ namespace MoonlitTails.Gameplay
         }
 
         void OnEnable() => All.Add(this);
-        void OnDisable() => All.Remove(this);
+        protected override void OnDisable()
+        {
+            base.OnDisable();
+            All.Remove(this);
+            BarAudio.SetLoopPlaying(gameObject, ref shakeSource, BarAudio.ShakeClip, false);
+        }
 
         // ------------------------------------------------------------------ geometry
         float HalfHeight => GameVisuals.Extent(bounds, upAxis);
@@ -287,7 +294,11 @@ namespace MoonlitTails.Gameplay
         public void SetCap(ContainerCap cap)
         {
             Cap = cap;
-            if (cap) Label.Flash(parts.Count == 2 ? "Cap on: shake it!" : "Cap on", GameVisuals.Good);
+            if (cap)
+            {
+                BarAudio.PlayShakerCapOn();
+                Label.Flash(parts.Count == 2 ? "Cap on: shake it!" : "Cap on", GameVisuals.Good);
+            }
             else Label.Flash("Cap off", GameVisuals.Ink, 1.5f);
         }
 
@@ -309,6 +320,7 @@ namespace MoonlitTails.Gameplay
             if (IsGlass || parts.Count < 2) return;
             if (method == MixMethod.Shake && needsCap && !Capped)
             {
+                BarAudio.PlayError();
                 Label.Flash("Put the cap on before you shake", GameVisuals.Bad);
                 return;
             }
@@ -322,12 +334,14 @@ namespace MoonlitTails.Gameplay
                     Label.Flash(method == MixMethod.Stir ? "Stirred!" : "Shaken!", GameVisuals.Good);
                     break;
                 case MixOutcome.WrongMethod:
+                    BarAudio.PlayError();
                     var need = Mixing.RequiredMethod(parts[0], parts[1]);
                     Label.Flash(need == MixMethod.Stir
                         ? "Nothing happens: same density, stir it"
                         : "Nothing happens: different density, shake it", GameVisuals.Bad);
                     break;
                 default:
+                    BarAudio.PlayError();
                     Label.Flash("Can't mix an ingredient with itself", GameVisuals.Bad);
                     break;
             }
@@ -349,7 +363,12 @@ namespace MoonlitTails.Gameplay
                     Vector3 dir = v.normalized;
                     if (lastDir == Vector3.zero) lastDir = dir;
                     float dot = Vector3.Dot(dir, lastDir);
-                    if (dot < -0.2f) { reversals.Enqueue(Time.time); lastDir = dir; }
+                    if (dot < -0.2f)
+                    {
+                        reversals.Enqueue(Time.time);
+                        lastDir = dir;
+                        if (Capped) lastShakeTime = Time.time;
+                    }
                     else if (dot > 0.5f) lastDir = dir;
                 }
             }
@@ -361,6 +380,8 @@ namespace MoonlitTails.Gameplay
                 reversals.Clear();
                 TryMix(MixMethod.Shake);
             }
+            bool shaking = IsHeld && Capped && (Time.time - lastShakeTime) < 0.4f;
+            BarAudio.SetLoopPlaying(gameObject, ref shakeSource, BarAudio.ShakeClip, shaking);
         }
 
         // ------------------------------------------------------------------ pouring out

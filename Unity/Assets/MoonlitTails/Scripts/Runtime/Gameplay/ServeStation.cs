@@ -191,8 +191,16 @@ namespace MoonlitTails.Gameplay
 
         void Adjust(Taste d)
         {
-            if (!glass) return;
-            if (!glass.TryAdjust(d, out var msg) && msg != null) glass.Label.Flash(msg, GameVisuals.Bad);
+            if (!glass) { BarAudio.PlayError(); return; }
+            if (glass.TryAdjust(d, out var msg))
+            {
+                BarAudio.PlayClick();
+            }
+            else
+            {
+                BarAudio.PlayError();
+                if (msg != null) glass.Label.Flash(msg, GameVisuals.Bad);
+            }
         }
 
         /// <summary>Hands the glass on the coaster to the customers. Ringing the bell calls this.</summary>
@@ -204,9 +212,11 @@ namespace MoonlitTails.Gameplay
             glass = FindGlass();
             if (!glass || glass.IsEmpty)
             {
+                BarAudio.PlayError();
                 info.text = "Put a filled glass on the coaster first";   // stays until what the panel shows changes
                 return;
             }
+            BarAudio.PlayClick();
             bool ok = game.TryServe(glass.ToServed(), out string summary);
             lastResult = summary;
             lastResultOk = ok;
