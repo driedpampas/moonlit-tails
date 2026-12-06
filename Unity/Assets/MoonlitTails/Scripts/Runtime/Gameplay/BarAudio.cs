@@ -22,6 +22,8 @@ namespace MoonlitTails.Gameplay
         [SerializeField] AudioClip shakeClip;
         [SerializeField] AudioClip shakerCapOnClip;
         [SerializeField] AudioClip stirClip;
+        [SerializeField] AudioClip bellClip;
+        [SerializeField] AudioClip successClip;
 
         AudioSource musicSource;
         AudioSource sfxSource;
@@ -71,6 +73,16 @@ namespace MoonlitTails.Gameplay
         public static void PlayShakerCapOn()
         {
             if (Instance && Instance.shakerCapOnClip) Instance.sfxSource.PlayOneShot(Instance.shakerCapOnClip);
+        }
+
+        public static void PlayBell()
+        {
+            if (Instance && Instance.bellClip) Instance.sfxSource.PlayOneShot(Instance.bellClip);
+        }
+
+        public static void PlaySuccess()
+        {
+            if (Instance && Instance.successClip) Instance.sfxSource.PlayOneShot(Instance.successClip);
         }
 
         /// <summary>Creates a looping AudioSource on <paramref name="host"/> for continuous actions (pouring, shaking, stirring).</summary>

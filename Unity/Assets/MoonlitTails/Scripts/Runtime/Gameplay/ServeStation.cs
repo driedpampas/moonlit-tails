@@ -209,6 +209,7 @@ namespace MoonlitTails.Gameplay
             // not while switched off (Start does that when a reference is missing); one ring = one serve, even if two inputs fire
             if (!isActiveAndEnabled || Time.time < serveCooldownUntil) return;
             serveCooldownUntil = Time.time + 0.5f;
+            BarAudio.PlayBell();
             glass = FindGlass();
             if (!glass || glass.IsEmpty)
             {
@@ -216,8 +217,9 @@ namespace MoonlitTails.Gameplay
                 info.text = "Put a filled glass on the coaster first";   // stays until what the panel shows changes
                 return;
             }
-            BarAudio.PlayClick();
             bool ok = game.TryServe(glass.ToServed(), out string summary);
+            if (ok) BarAudio.PlaySuccess();
+            else BarAudio.PlayError();
             lastResult = summary;
             lastResultOk = ok;
             lastResultUntil = Time.time + 7f;

@@ -1051,6 +1051,8 @@ MonoBehaviour:
   shakeClip: {fileID: 8300000, guid: 6c2b62688085ef84dabf51b460600c3a, type: 3}
   shakerCapOnClip: {fileID: 8300000, guid: 4f9497852c41b0847b316484b47b5124, type: 3}
   stirClip: {fileID: 8300000, guid: 78f3e761fcfff7a4ebbf86c80f91f09a, type: 3}
+  bellClip: {fileID: 8300000, guid: 80a32ca25dd9b3a47917560ef0cd8646, type: 3}
+  successClip: {fileID: 8300000, guid: 3a04852c9b894884abe5374941fc4195, type: 3}
 --- !u!1001 &214387505
 PrefabInstance:
   m_ObjectHideFlags: 0

@@ -39,6 +39,8 @@ namespace MoonlitTails.EditorTools
             ok &= AssignClip(so, "shakeClip", $"{SoundRoot}/SFX/shake.wav");
             ok &= AssignClip(so, "shakerCapOnClip", $"{SoundRoot}/SFX/shaker-cap-on.wav");
             ok &= AssignClip(so, "stirClip", $"{SoundRoot}/SFX/stir.wav");
+            ok &= AssignClip(so, "bellClip", $"{SoundRoot}/SFX/bell.wav");
+            ok &= AssignClip(so, "successClip", $"{SoundRoot}/SFX/success.wav");
             so.ApplyModifiedPropertiesWithoutUndo();
 
             EditorUtility.SetDirty(audio);

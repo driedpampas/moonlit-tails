@@ -16,7 +16,7 @@ namespace MoonlitTails.EditorTools
         public static void Build()
         {
             bool batch = Application.isBatchMode;
-            string exe = HeadlessRun.Arg("-exePath") ?? @"M:\BUILDS\UNITY\MoonlitTails.exe";
+            string exe = HeadlessRun.Arg("-exePath") ?? @"M:\BUILDS\UNITY\MoonlitTails\MoonlitTails.exe";
 
             var scenes = new System.Collections.Generic.List<string>();
             foreach (var s in EditorBuildSettings.scenes) if (s.enabled) scenes.Add(s.path);
