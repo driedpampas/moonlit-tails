@@ -81,6 +81,23 @@ AI was used for:
 - implementing the recipe catalogue, VR paged board, penalty/pay system, and additive layering rules
 - Serve Panel UI fixes, code review, automated tests, and updating the docs
 
+## Milestone 5 (Dec 1 – Dec 7, 2026)
+
+Currently the changes are on the [bottles-and-day-break](https://github.com/driedpampas/moonlit-tails/tree/bottles-and-day-break) branch.  
+Watch the [demo video](VIDEO_LINK) (YouTube) — coming soon
+
+- The story: Cloudy, Ember, Sabre and Vex follow their scripts over 5 days ([format](https://github.com/driedpampas/moonlit-tails/blob/bottles-and-day-break/Docs/Characters/STORY_FORMAT.md)): who comes in when, what they say and what they order
+- Speech one sentence at a time, and voices: every character talks in their own generated gibberish voice
+- Faces: happy at a perfect drink, sparkling at a gift, puzzled at a refused drink, shocked at spills, plus moods from the story. Wave at a customer and they smile and say hi
+- Days and a store: each day ends with a fade to black, the day's takings and a store with a gift for each character (double tip on their gift visit) and a tip jar
+- Bottles: every ingredient has its own labelled bottle on four flavour stands (Base, Bitter, Sweet, Sour)
+- Music and sound effects
+
+AI was used for:
+- the speech timing and the generated voices
+- the day break and store
+- automated tests, builds and docs
+
 ## What's here
 | Folder | What |
 |---|---|
