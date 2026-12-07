@@ -4,19 +4,24 @@ using UnityEngine;
 
 namespace MoonlitTails.Gameplay
 {
-    /// <summary>A bottle or carton of one ingredient. Tip it over the Stir Cup or Shake Mixer to pour 1 unit.</summary>
+    /// <summary>
+    /// A bottle of one ingredient. Tip it over the Stir Cup or Shake Mixer to pour 1 unit.
+    /// Its floating tag (name and taste) shows only on the bottle your hand is over, not on every bottle near it.
+    /// </summary>
     public class IngredientSource : Pourer
     {
-        [Tooltip("What this bottle or carton pours.")]
+        [Tooltip("What this bottle pours.")]
         [SerializeField] IngredientId ingredient;
         [Tooltip("How far above the top of the bottle (m) its label floats.")]
         [SerializeField] float labelHeight = 0.04f;
         [SerializeField] float labelSize = 0.22f;
-        [Tooltip("The label shows while a hand is closer than this (m).")]
-        [SerializeField] float showNearHand = 0.2f;
+        [Tooltip("The floating tag shows on the one bottle a hand is over: the nearest to that hand, if the hand is within this many metres of the bottle.")]
+        [SerializeField] float tagRadius = 0.08f;
 
         public Ingredient Ingredient { get; private set; }
         public IngredientId Id => ingredient;
+        /// <summary>Its floating tag (name and taste).</summary>
+        public FloatingLabel Tag => label;
         FloatingLabel label;
 
         void Awake()
@@ -31,19 +36,21 @@ namespace MoonlitTails.Gameplay
             MeasureShape();
 
             label = FloatingLabel.Create(transform, SpoutWorld.y - transform.position.y + labelHeight, labelSize);
-            label.showNearHand = showNearHand;
+            label.showNearHand = tagRadius;
+            label.nearestOnly = true;
             label.SetTitle(Title(Ingredient));
         }
 
         public static string Title(Ingredient i)
         {
+            // each taste as its icon and number: coffee bean = bitter, candy = sweet, lemon = sour
             var parts = new List<string>();
             var t = i.Taste;
-            if (t.Bitter != 0) parts.Add($"<color=#{ColorUtility.ToHtmlStringRGB(GameVisuals.BitterColor * 1.5f)}>B{GameVisuals.Signed(t.Bitter)}</color>");
-            if (t.Sweet != 0) parts.Add($"<color=#{ColorUtility.ToHtmlStringRGB(GameVisuals.SweetColor)}>Sw{GameVisuals.Signed(t.Sweet)}</color>");
-            if (t.Sour != 0) parts.Add($"<color=#{ColorUtility.ToHtmlStringRGB(GameVisuals.SourColor)}>So{GameVisuals.Signed(t.Sour)}</color>");
+            if (t.Bitter != 0) parts.Add($"{GameVisuals.BitterIcon}<b>{GameVisuals.Signed(t.Bitter)}</b>");
+            if (t.Sweet != 0) parts.Add($"{GameVisuals.SweetIcon}<b>{GameVisuals.Signed(t.Sweet)}</b>");
+            if (t.Sour != 0) parts.Add($"{GameVisuals.SourIcon}<b>{GameVisuals.Signed(t.Sour)}</b>");
             string kind = i.Kind == IngredientKind.Base ? " <size=70%>(base)</size>" : "";
-            return $"<b>{i.DisplayName}</b>{kind} <size=80%>{string.Join(" ", parts)}</size>";
+            return $"<b>{i.DisplayName}</b>{kind}\n{string.Join("   ", parts)}";
         }
 
         public override bool HasSomethingToPour => true;

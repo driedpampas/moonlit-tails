@@ -596,6 +596,7 @@ GameObject:
   - component: {fileID: 2223604997832412013}
   - component: {fileID: 8242321245515031638}
   - component: {fileID: 803933998302234973}
+  - component: {fileID: 6452298539099561608}
   m_Layer: 0
   m_Name: Character03
   m_TagString: Untagged
@@ -755,6 +756,7 @@ MonoBehaviour:
   windGustSpeed: 0.7
   referenceRate: 60
   resetDistance: 0.5
+  maxAngle: 35
 --- !u!114 &803933998302234973
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -773,6 +775,39 @@ MonoBehaviour:
   openSeconds: {x: 2.5, y: 6}
   closedSeconds: 0.12
   doubleBlinkChance: 0.15
+--- !u!114 &6452298539099561608
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2349813863577652396}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e9eca0cf75a6f2a4099611b7868b5dff, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: VRCharacters.Runtime::VRCharacters.FaceExpressions
+  target: {fileID: 2806150781365264703}
+  eyeMaterialKey: Eye
+  spriteScale: 1.05
+  tiltDegrees: 14
+  defaultSeconds: 2.5
+  head: {fileID: 7438746071019682853}
+  eyeSlots: 070000000800000009000000
+  eyeCentre:
+  - {x: 0.08806691, y: 0.054330833, z: 0.08497664}
+  - {x: -0.06689448, y: 0.05573961, z: 0.08402871}
+  eyeRotation:
+  - {x: 0.043073658, y: 0.12046932, z: -0.0052321106, w: 0.99176836}
+  - {x: 0.03502338, y: -0.11273196, z: 0.003976075, w: 0.99300003}
+  eyeWidth: 0.088843524
+  headUp: {x: -9.564962e-16, y: 1, z: 0.00000010430811}
+  headRight: {x: -1, y: -9.564978e-16, z: 1.4757426e-14}
+  headForward: {x: 1.4757426e-14, y: -0.00000010430816, z: 1}
+  irisCentre:
+  - {x: 0.07302448, y: 0.04454782, z: 0.08300154}
+  - {x: -0.055103045, y: 0.044653945, z: 0.08194083}
+  irisWidth: 0.052868266
 --- !u!1 &2360719416171016180
 GameObject:
   m_ObjectHideFlags: 0

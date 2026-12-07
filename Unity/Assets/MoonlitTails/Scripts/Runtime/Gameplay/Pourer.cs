@@ -27,6 +27,7 @@ namespace MoonlitTails.Gameplay
         Color streamColor;
         bool armed = true;
         float progress, dumpProgress;
+        AudioSource pourSource;
 
         public abstract bool HasSomethingToPour { get; }
         public abstract Color StreamColor { get; }
@@ -51,6 +52,11 @@ namespace MoonlitTails.Gameplay
         /// <summary>The middle of the mouth, in world space.</summary>
         public Vector3 SpoutWorld => transform.TransformPoint(bounds.center + upAxis * GameVisuals.Extent(bounds, upAxis));
 
+        protected virtual void OnDisable()
+        {
+            BarAudio.SetLoopPlaying(gameObject, ref pourSource, BarAudio.PourClip, false);
+        }
+
         protected virtual void Update()
         {
             float tilt = Tilt;
@@ -60,6 +66,7 @@ namespace MoonlitTails.Gameplay
             if (!tipped)
             {
                 if (stream.enabled) stream.enabled = false;
+                BarAudio.SetLoopPlaying(gameObject, ref pourSource, BarAudio.PourClip, false);
                 return;
             }
 
@@ -73,6 +80,7 @@ namespace MoonlitTails.Gameplay
                 {
                     armed = false;
                     bool ok = PourInto(target, out string message);
+                    if (!ok) BarAudio.PlayError();
                     if (!string.IsNullOrEmpty(message)) target.Label.Flash(message, ok ? GameVisuals.Good : GameVisuals.Bad);
                 }
             }
@@ -84,6 +92,7 @@ namespace MoonlitTails.Gameplay
             }
 
             stream.enabled = target || CanDump;
+            BarAudio.SetLoopPlaying(gameObject, ref pourSource, BarAudio.PourClip, stream.enabled);
             if (!stream.enabled) return;
             Vector3 end = target ? new Vector3(spout.x, target.OpeningWorld.y, spout.z) : spout + Vector3.down * 0.35f;
             stream.SetPosition(0, spout);

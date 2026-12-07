@@ -5,7 +5,8 @@
         "MoonlitTails.Drinks",
         "Unity.XR.Interaction.Toolkit",
         "Unity.InputSystem",
-        "Unity.TextMeshPro"
+        "Unity.TextMeshPro",
+        "VRCharacters.Runtime"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1ad2b472319a818b8931a861dd5a52f, type: 3}
+  m_Name: Sabre
+  m_EditorClassIdentifier: MoonlitTails.Runtime::MoonlitTails.Gameplay.CustomerProfile
+  displayName: Sabre
+  greetings:
+  - Hit me up with something good.
+  story: []
+  thanks:
+  - I'll catch you later, rockstar.
+  wrong:
+  - Man, this doesn't hit the same.
+  storyDone: I'll catch you later, rockstar.
+  voice:
+    pitch: 165
+    formantShift: 0.9
+    syllableSeconds: 0.078
+    pitchRange: 1.4
+    jitter: 0.35
+    bounce: 0
+    vibrato: 0
+    breathiness: 0.2
+    brightness: 0.62
+    pauseScale: 1.1
+    endFall: 1.7
+    volume: 0.5

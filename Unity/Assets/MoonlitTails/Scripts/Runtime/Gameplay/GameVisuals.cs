@@ -23,6 +23,10 @@ namespace MoonlitTails.Gameplay
         public const string CoinIcon = "<sprite=\"MoonlitIcons\" name=\"coin\">";
         public const string GlassIcon = "<sprite=\"MoonlitIcons\" name=\"glass\">";
         public const string MoonIcon = "<sprite=\"MoonlitIcons\" name=\"moon\">";
+        // the three tastes: a coffee bean, a wrapped candy, a lemon
+        public const string BitterIcon = "<sprite=\"MoonlitIcons\" name=\"bitter\">";
+        public const string SweetIcon = "<sprite=\"MoonlitIcons\" name=\"sweet\">";
+        public const string SourIcon = "<sprite=\"MoonlitIcons\" name=\"sour\">";
 
         /// <summary>
         /// A shared unlit material in one colour: a copy of <c>Resources/Moonlit/FlatUnlit.mat</c> (URP Unlit), so the
