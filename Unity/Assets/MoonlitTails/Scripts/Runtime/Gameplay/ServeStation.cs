@@ -4,6 +4,7 @@ using MoonlitTails.Drinks;
 using TMPro;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
+using UnityEngine.XR.Interaction.Toolkit.Filtering;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
 namespace MoonlitTails.Gameplay
@@ -133,6 +134,27 @@ namespace MoonlitTails.Gameplay
             if (!bell || on == bellHooked) return;
             bellHooked = on;
             if (on) bell.selectEntered.AddListener(OnBellRung); else bell.selectEntered.RemoveListener(OnBellRung);
+            // the far ray (aim and pinch from across the bar) must not ring the bell by accident: only a hand or
+            // controller within reach of it can hover or press it
+            bellHoverFilter ??= new XRHoverFilterDelegate((i, _) => WithinBellReach(i.transform.position));
+            bellSelectFilter ??= new XRSelectFilterDelegate((i, _) => WithinBellReach(i.transform.position));
+            if (on) { bell.hoverFilters.Add(bellHoverFilter); bell.selectFilters.Add(bellSelectFilter); }
+            else { bell.hoverFilters.Remove(bellHoverFilter); bell.selectFilters.Remove(bellSelectFilter); }
+        }
+
+        public const float BellReach = 0.3f;
+        XRHoverFilterDelegate bellHoverFilter;
+        XRSelectFilterDelegate bellSelectFilter;
+
+        /// <summary>True when the interactor is close enough to the bell to ring it with a hand.</summary>
+        public bool WithinBellReach(Vector3 handAt)
+        {
+            if (!bell) return false;
+            float best = float.MaxValue;
+            foreach (var c in bell.colliders)
+                if (c && c.enabled) best = Mathf.Min(best, Vector3.Distance(handAt, c.ClosestPoint(handAt)));
+            if (best == float.MaxValue) best = Vector3.Distance(handAt, bell.transform.position);
+            return best <= BellReach;
         }
 
         void OnBellRung(SelectEnterEventArgs _) => Serve();

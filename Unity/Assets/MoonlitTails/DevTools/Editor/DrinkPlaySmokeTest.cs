@@ -451,6 +451,7 @@ namespace MoonlitTails.EditorTools
                 }),
             })
             .Concat(TagSteps(whiskey, cola, tonic))
+            .Concat(FarGrabSteps(station))
             .Concat(WaveSteps(game))
             .Concat(DayBreakSteps(game))
             .ToList();
@@ -530,6 +531,88 @@ namespace MoonlitTails.EditorTools
         }
 
         /// <summary>Waving: a raised empty hand swinging side to side gets a smile and a hello, once a visit; a low swing doesn't.</summary>
+        /// <summary>
+        /// Distance grab (the XRI default): aim a hand or controller at something across the bar, pinch or press, and it
+        /// comes straight into the hand. Done with the real right controller and its own ray, the press made by hand.
+        /// The bell is the one thing the ray must not reach: it serves, so only a hand next to it rings it.
+        /// </summary>
+        static IEnumerable<(float, string, Action)> FarGrabSteps(ServeStation station)
+        {
+            NearFarInteractor nf = null;
+            Transform ctrl = null;
+            GameObject turnedOn = null;
+            DrinkContainer coupe = null;
+            Vector3 ctrlPos = default;
+            Quaternion ctrlRot = default;
+            var targets = new List<UnityEngine.XR.Interaction.Toolkit.Interactables.IXRInteractable>();
+
+            void Aim(Vector3 at, Vector3 fromOffset)
+            {
+                var origin = nf.farInteractionCaster.effectiveCastOrigin;
+                var rel = Quaternion.Inverse(ctrl.rotation) * origin.rotation;   // the ray's start, seen from the controller
+                Vector3 from = at + fromOffset;
+                ctrl.rotation = Quaternion.LookRotation(at - from) * Quaternion.Inverse(rel);
+                ctrl.position += from - origin.position;
+                Physics.SyncTransforms();
+            }
+
+            yield return (0.1f, "far grab: settings", () =>
+            {
+                var all = UnityEngine.Object.FindObjectsByType<NearFarInteractor>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                Expect(all.Length == 4 && all.All(i => i.enableFarCasting), "every hand and controller has the far ray switched on");
+                Expect(all.All(i => i.farAttachMode == UnityEngine.XR.Interaction.Toolkit.Attachment.InteractorFarAttachMode.Near),
+                    "a far grab brings the thing into the hand (Far Attach Mode: Near)");
+                nf = all.FirstOrDefault(i => i.transform.parent && i.transform.parent.name == "Right Controller");
+                if (!nf) return;
+                ctrl = nf.transform.parent;
+                if (!ctrl.gameObject.activeInHierarchy) { turnedOn = ctrl.gameObject; turnedOn.SetActive(true); }
+                ctrlPos = ctrl.position; ctrlRot = ctrl.rotation;
+                coupe = GlassOf("Coupe");
+                Place(coupe, station.ServeSpot.position + new Vector3(0.6f, 0.35f, 0.3f));   // floating over the bar, nothing in the way
+            });
+            // aim a frame after switching the controller on, once its ray's start point has been set up
+            yield return (0.1f, "far grab: aim", () => { if (nf) Aim(coupe.transform.position + Vector3.up * 0.04f, new Vector3(0f, 0.3f, -1.5f)); });
+            yield return (0.3f, "far grab: aimed at a glass", () =>
+            {
+                if (!nf) { Expect(false, "found the right controller's Near-Far Interactor"); return; }
+                nf.GetValidTargets(targets);
+                Expect(targets.Count > 0 && (targets[0] as Component)?.transform == coupe.transform,
+                    $"the ray from 1.5 m away picks the glass ({(targets.Count > 0 ? (targets[0] as Component)?.name : "nothing")})");
+                Aim(station.Bell.position, new Vector3(0f, 0.3f, -1.5f));
+            });
+            yield return (0.3f, "far grab: aimed at the bell", () =>
+            {
+                if (!nf) return;
+                nf.GetValidTargets(targets);
+                Expect(!targets.Any(t => (t as Component)?.transform == station.Bell), "the ray can't pick the bell from afar");
+                Expect(station.WithinBellReach(station.Bell.position + Vector3.up * 0.1f) && !station.WithinBellReach(station.Bell.position + Vector3.back * 1.5f),
+                    "a hand next to the bell can still ring it");
+                coupe.GetComponent<Rigidbody>().isKinematic = false;
+                Aim(coupe.transform.position + Vector3.up * 0.04f, new Vector3(0f, 0.3f, -1.5f));
+                nf.selectInput.inputSourceMode = UnityEngine.XR.Interaction.Toolkit.Inputs.Readers.XRInputButtonReader.InputSourceMode.ManualValue;
+                nf.selectInput.QueueManualState(true, 1f);
+            });
+            yield return (1.5f, "far grab: pulled in", () =>
+            {
+                if (!nf) return;
+                var grab = coupe.GetComponent<XRGrabInteractable>();
+                float d = Vector3.Distance(grab.GetAttachTransform(nf).position, nf.GetAttachTransform(grab).position);
+                Expect(grab.isSelected && grab.firstInteractorSelecting == (IXRSelectInteractor)nf, "pinching while aiming grabs the far glass");
+                Expect(d < 0.15f, $"...and it comes straight into the hand ({d:F2} m from it)");
+                nf.selectInput.QueueManualState(false, 0f);
+            });
+            yield return (0.3f, "far grab: let go", () =>
+            {
+                if (!nf) return;
+                var grab = coupe.GetComponent<XRGrabInteractable>();
+                Expect(!grab.isSelected, "letting go drops it");
+                nf.selectInput.inputSourceMode = UnityEngine.XR.Interaction.Toolkit.Inputs.Readers.XRInputButtonReader.InputSourceMode.InputActionReference;
+                ctrl.SetPositionAndRotation(ctrlPos, ctrlRot);
+                if (turnedOn) turnedOn.SetActive(false);
+                Place(coupe, coupe.GetComponent<PropRespawn>().HomePosition);
+            });
+        }
+
         static IEnumerable<(float, string, Action)> WaveSteps(DrinkGame game)
         {
             GameObject hand = null;
