@@ -179,16 +179,18 @@ namespace MoonlitTails.Gameplay
                     if (hasDrinkContainer && IsUnderLiquid(mr.transform, target.transform)) continue;
                     if (!mr.TryGetComponent<MeshFilter>(out var mf) || !mf.sharedMesh) continue;
 
-                    Mesh mesh = GetSmoothMesh(mf.sharedMesh, bottleBodyOnly);
+                    Mesh srcMesh = mf.sharedMesh;
+                    Mesh outlineMesh = GetSmoothMesh(srcMesh, bottleBodyOnly);
                     Matrix4x4 matrix = mr.localToWorldMatrix;
                     int layer = mr.gameObject.layer;
-                    int submeshes = bottleBodyOnly ? 1 : mesh.subMeshCount;
 
-                    for (int s = 0; s < submeshes; s++)
-                    {
-                        Graphics.DrawMesh(mesh, matrix, maskInst, layer, null, s);
-                        Graphics.DrawMesh(mesh, matrix, mat, layer, null, s);
-                    }
+                    // Mask every submesh (including lifted bottle paper labels) so the outline never bleeds across labels.
+                    for (int s = 0; s < srcMesh.subMeshCount; s++)
+                        Graphics.DrawMesh(srcMesh, matrix, maskInst, layer, null, s);
+
+                    int outlineSubmeshes = bottleBodyOnly ? 1 : outlineMesh.subMeshCount;
+                    for (int s = 0; s < outlineSubmeshes; s++)
+                        Graphics.DrawMesh(outlineMesh, matrix, mat, layer, null, s);
                     drewAny = true;
                 }
 
