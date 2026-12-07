@@ -452,6 +452,7 @@ namespace MoonlitTails.EditorTools
             })
             .Concat(TagSteps(whiskey, cola, tonic))
             .Concat(FarGrabSteps(station))
+            .Concat(ShakeLabelSteps(shaker))
             .Concat(WaveSteps(game))
             .Concat(DayBreakSteps(game))
             .ToList();
@@ -542,9 +543,12 @@ namespace MoonlitTails.EditorTools
             Transform ctrl = null;
             GameObject turnedOn = null;
             DrinkContainer coupe = null;
+            IngredientSource bourbon = null;
             Vector3 ctrlPos = default;
             Quaternion ctrlRot = default;
             var targets = new List<UnityEngine.XR.Interaction.Toolkit.Interactables.IXRInteractable>();
+            XRBaseInteractable uiBtn = null;
+            GameObject testPokeGo = null;
 
             void Aim(Vector3 at, Vector3 fromOffset)
             {
@@ -568,7 +572,9 @@ namespace MoonlitTails.EditorTools
                 if (!ctrl.gameObject.activeInHierarchy) { turnedOn = ctrl.gameObject; turnedOn.SetActive(true); }
                 ctrlPos = ctrl.position; ctrlRot = ctrl.rotation;
                 coupe = GlassOf("Coupe");
+                bourbon = Source(Ingredients.Bourbon);
                 Place(coupe, station.ServeSpot.position + new Vector3(0.6f, 0.35f, 0.3f));   // floating over the bar, nothing in the way
+                HoverOutline.Instance?.Rescan();
             });
             // aim a frame after switching the controller on, once its ray's start point has been set up
             yield return (0.1f, "far grab: aim", () => { if (nf) Aim(coupe.transform.position + Vector3.up * 0.04f, new Vector3(0f, 0.3f, -1.5f)); });
@@ -578,6 +584,17 @@ namespace MoonlitTails.EditorTools
                 nf.GetValidTargets(targets);
                 Expect(targets.Count > 0 && (targets[0] as Component)?.transform == coupe.transform,
                     $"the ray from 1.5 m away picks the glass ({(targets.Count > 0 ? (targets[0] as Component)?.name : "nothing")})");
+                Expect(HoverOutline.Instance && HoverOutline.Instance.IsOutlined(coupe.transform), "aiming the far ray at a glass outlines it");
+                Expect(coupe.Label && coupe.Label.Showing, "aiming the far ray at a glass shows its label");
+                Place(bourbon, station.ServeSpot.position + new Vector3(0.35f, 0.35f, 0.3f));
+                Aim(bourbon.transform.position + Vector3.up * 0.08f, new Vector3(0f, 0.3f, -1.5f));
+            });
+            yield return (0.3f, "far grab: aimed at a bottle", () =>
+            {
+                if (!nf) return;
+                Expect(HoverOutline.Instance && HoverOutline.Instance.IsOutlined(bourbon.transform), "aiming the far ray at a bottle outlines it");
+                Expect(bourbon.Tag && bourbon.Tag.Showing, "aiming the far ray at a bottle shows its floating tag");
+                Place(bourbon, bourbon.GetComponent<PropRespawn>().HomePosition);
                 Aim(station.Bell.position, new Vector3(0f, 0.3f, -1.5f));
             });
             yield return (0.3f, "far grab: aimed at the bell", () =>
@@ -599,9 +616,10 @@ namespace MoonlitTails.EditorTools
                 float d = Vector3.Distance(grab.GetAttachTransform(nf).position, nf.GetAttachTransform(grab).position);
                 Expect(grab.isSelected && grab.firstInteractorSelecting == (IXRSelectInteractor)nf, "pinching while aiming grabs the far glass");
                 Expect(d < 0.15f, $"...and it comes straight into the hand ({d:F2} m from it)");
+                Expect(HoverOutline.Instance && !HoverOutline.Instance.IsOutlined(coupe.transform), "grabbing the glass clears its hover outline");
                 nf.selectInput.QueueManualState(false, 0f);
             });
-            yield return (0.3f, "far grab: let go", () =>
+            yield return (0.3f, "far grab: let go and poke button outline", () =>
             {
                 if (!nf) return;
                 var grab = coupe.GetComponent<XRGrabInteractable>();
@@ -610,6 +628,82 @@ namespace MoonlitTails.EditorTools
                 ctrl.SetPositionAndRotation(ctrlPos, ctrlRot);
                 if (turnedOn) turnedOn.SetActive(false);
                 Place(coupe, coupe.GetComponent<PropRespawn>().HomePosition);
+
+                var btnT = PanelButton(station, "Button + Sweet");
+                uiBtn = btnT ? btnT.GetComponent<XRBaseInteractable>() : null;
+                if (uiBtn)
+                {
+                    testPokeGo = new GameObject("SmokeTestPoke");
+                    testPokeGo.transform.position = uiBtn.transform.position - uiBtn.transform.forward * 0.005f;
+                    testPokeGo.AddComponent<XRPokeInteractor>();
+                    HoverOutline.Instance?.Rescan();
+                }
+            });
+            yield return (0.2f, "poke button: outline shown", () =>
+            {
+                Expect(uiBtn && HoverOutline.Instance && HoverOutline.Instance.IsOutlined(uiBtn.transform), "hovering a UI poke button outlines it");
+                if (HoverOutline.Instance) HoverOutline.Instance.outlineButtons = false;
+            });
+            yield return (0.1f, "poke button: outline toggle", () =>
+            {
+                Expect(uiBtn && HoverOutline.Instance && !HoverOutline.Instance.IsOutlined(uiBtn.transform), "outlineButtons=false disables UI button outlines");
+                if (HoverOutline.Instance) HoverOutline.Instance.outlineButtons = true;
+                if (testPokeGo) UnityEngine.Object.Destroy(testPokeGo);
+            });
+        }
+
+        /// <summary>Shaking a held shaker hides its floating label so it doesn't bounce in front of the player, then brings it back.</summary>
+        static IEnumerable<(float, string, Action)> ShakeLabelSteps(DrinkContainer shaker)
+        {
+            XRInteractionManager mgr = null;
+            XRGrabInteractable grab = null;
+            NearFarInteractor nf = null;
+            GameObject turnedOn = null;
+            Vector3 start = default;
+            bool prevTrackPos = true, prevTrackRot = true;
+
+            yield return (0.1f, "shake label: hold shaker", () =>
+            {
+                mgr = UnityEngine.Object.FindFirstObjectByType<XRInteractionManager>();
+                grab = shaker.GetComponent<XRGrabInteractable>();
+                nf = UnityEngine.Object.FindObjectsByType<NearFarInteractor>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                    .FirstOrDefault(i => i.transform.parent && i.transform.parent.name == "Right Controller");
+                if (!mgr || !grab || !nf) return;
+                if (!nf.transform.parent.gameObject.activeInHierarchy)
+                {
+                    turnedOn = nf.transform.parent.gameObject;
+                    turnedOn.SetActive(true);
+                }
+                Hold(shaker);
+                start = shaker.transform.position;
+                prevTrackPos = grab.trackPosition;
+                prevTrackRot = grab.trackRotation;
+                grab.trackPosition = false;
+                grab.trackRotation = false;
+                shaker.Label.Flash("Cap on: shake it!", GameVisuals.Good, 5f);
+                nf.selectInput.inputSourceMode = UnityEngine.XR.Interaction.Toolkit.Inputs.Readers.XRInputButtonReader.InputSourceMode.ManualValue;
+                nf.selectInput.QueueManualState(true, 1f);
+                mgr.SelectEnter((IXRSelectInteractor)nf, (IXRSelectInteractable)grab);
+            });
+            yield return (0.05f, "shake label: swing up", () => { if (grab && grab.isSelected) shaker.transform.position = start + Vector3.up * 0.18f; });
+            yield return (0.05f, "shake label: swing down", () => { if (grab && grab.isSelected) shaker.transform.position = start - Vector3.up * 0.18f; });
+            yield return (0.05f, "shake label: hidden while shaking", () =>
+            {
+                Expect(grab && grab.isSelected, "held the shaker to test shaking label");
+                Expect(!shaker.Label.Showing, "shaking the shaker hides its floating label");
+            });
+            yield return (0.55f, "shake label: restored when still", () =>
+            {
+                Expect(shaker.Label.Showing, "the shaker's floating label returns once shaking stops");
+                if (nf)
+                {
+                    nf.selectInput.QueueManualState(false, 0f);
+                    if (mgr && grab && grab.isSelected) mgr.SelectExit((IXRSelectInteractor)nf, (IXRSelectInteractable)grab);
+                    nf.selectInput.inputSourceMode = UnityEngine.XR.Interaction.Toolkit.Inputs.Readers.XRInputButtonReader.InputSourceMode.InputActionReference;
+                }
+                if (grab) { grab.trackPosition = prevTrackPos; grab.trackRotation = prevTrackRot; }
+                if (turnedOn) turnedOn.SetActive(false);
+                Place(shaker, shaker.GetComponent<PropRespawn>().HomePosition);
             });
         }
 

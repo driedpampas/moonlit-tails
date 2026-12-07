@@ -76,6 +76,7 @@ namespace MoonlitTails.Gameplay
         Vector3 lastPos, lastDir;
         readonly Queue<float> reversals = new Queue<float>();
         float lastShakeTime = -10f;
+        float lastShakeMotionTime = -10f;
         AudioSource shakeSource;
 
         void Awake()
@@ -106,6 +107,8 @@ namespace MoonlitTails.Gameplay
         {
             base.OnDisable();
             All.Remove(this);
+            lastShakeMotionTime = -10f;
+            if (Label) Label.suppress = false;
             BarAudio.SetLoopPlaying(gameObject, ref shakeSource, BarAudio.ShakeClip, false);
         }
 
@@ -360,21 +363,28 @@ namespace MoonlitTails.Gameplay
             if (dt > 0 && IsHeld)
             {
                 Vector3 v = (p - lastPos) / dt;
-                if (v.magnitude > 0.6f)
+                float speed = v.magnitude;
+                if (speed > 0.55f) lastShakeMotionTime = Time.time;
+                if (speed > 0.6f)
                 {
-                    Vector3 dir = v.normalized;
+                    Vector3 dir = v / speed;
                     if (lastDir == Vector3.zero) lastDir = dir;
                     float dot = Vector3.Dot(dir, lastDir);
                     if (dot < -0.2f)
                     {
                         reversals.Enqueue(Time.time);
                         lastDir = dir;
+                        lastShakeMotionTime = Time.time;
                         if (Capped) lastShakeTime = Time.time;
                     }
                     else if (dot > 0.5f) lastDir = dir;
                 }
             }
-            else lastDir = Vector3.zero;
+            else
+            {
+                lastDir = Vector3.zero;
+                lastShakeMotionTime = -10f;
+            }
             lastPos = p;
             while (reversals.Count > 0 && Time.time - reversals.Peek() > 1.5f) reversals.Dequeue();
             if (reversals.Count >= 6)
@@ -383,6 +393,7 @@ namespace MoonlitTails.Gameplay
                 TryMix(MixMethod.Shake);
             }
             bool shaking = IsHeld && Capped && (Time.time - lastShakeTime) < 0.4f;
+            if (Label) Label.suppress = IsHeld && (shaking || (Time.time - lastShakeMotionTime) < 0.4f);
             BarAudio.SetLoopPlaying(gameObject, ref shakeSource, BarAudio.ShakeClip, shaking);
         }
 

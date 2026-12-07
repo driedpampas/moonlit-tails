@@ -33,6 +33,8 @@ namespace MoonlitTails.Gameplay
         public float showNearHand = 0f;
         [Tooltip("Show only on the one labelled thing a hand is over: of all the labels with this on, each hand shows just the nearest, and only while the hand is within Show Near Hand of its collider (not of the label).")]
         public bool nearestOnly;
+        [Tooltip("Hide the label even when a hand is near or a message is flashing (e.g. while shaking the shaker).")]
+        public bool suppress;
         /// <summary>Is the label showing right now (near a hand, or always)?</summary>
         public bool Showing => content && content.gameObject.activeSelf;
         /// <summary>Seconds until the flashed message goes away (0 when none is showing).</summary>
@@ -122,8 +124,10 @@ namespace MoonlitTails.Gameplay
                 messageUntil = 0;
                 backdropFits = false;
             }
-            bool near = nearestOnly ? Picked(this) : HandWithin(target.position + Vector3.up * (height * 0.5f), showNearHand);
-            bool show = target.gameObject.activeInHierarchy && (showNearHand <= 0f || messageUntil > 0 || near);
+            bool near = nearestOnly
+                ? Picked(this)
+                : HandWithin(target.position + Vector3.up * (height * 0.5f), showNearHand) || HoveredByHand(target);
+            bool show = !suppress && target.gameObject.activeInHierarchy && (showNearHand <= 0f || messageUntil > 0 || near);
             if (content.gameObject.activeSelf != show) content.gameObject.SetActive(show);
             if (show && !backdropFits) FitBackdrop();
         }
@@ -174,9 +178,26 @@ namespace MoonlitTails.Gameplay
 
         static bool Live(XRBaseInteractor i) => i && i.isActiveAndEnabled;
 
+        /// <summary>Is any active, empty hand or controller hovering <paramref name="t"/> (near or via the far ray)?</summary>
+        static bool HoveredByHand(Transform t)
+        {
+            if (!t) return false;
+            if (Time.unscaledTime - handsFoundAt > 2f) FindHands();
+            for (int h = 0; h < hands.Count; h++)
+            {
+                var hand = hands[h];
+                if (!Live(hand) || hand.hasSelection) continue;
+                var list = hand.interactablesHovered;
+                for (int j = 0; j < list.Count; j++)
+                    if (list[j] is Component c && c && c.transform == t) return true;
+            }
+            return false;
+        }
+
         /// <summary>
         /// Is this label the one its hand is over? Worked out once a frame for all the <see cref="nearestOnly"/> labels:
-        /// for each hand (all its interactors together), the label whose collider is nearest, if within its Show Near Hand.
+        /// for each hand (all its interactors together), a far- or near-hovered bottle wins, otherwise the label whose
+        /// collider is nearest within its Show Near Hand.
         /// </summary>
         static bool Picked(FloatingLabel label)
         {
@@ -187,12 +208,26 @@ namespace MoonlitTails.Gameplay
                 if (Time.unscaledTime - handsFoundAt > 2f) FindHands();
                 for (int side = 0; side < 3; side++)   // left, right, and anything that isn't either
                 {
+                    FloatingLabel hovered = null;
                     FloatingLabel best = null;
                     float bestDistance = float.MaxValue;
                     for (int h = 0; h < hands.Count; h++)
                     {
                         var hand = hands[h];
                         if (!Live(hand) || Side(hand) != side) continue;
+                        if (!hovered && !hand.hasSelection)
+                        {
+                            var list = hand.interactablesHovered;
+                            for (int j = 0; j < list.Count && !hovered; j++)
+                            {
+                                if (list[j] is not Component c || !c) continue;
+                                for (int i = 0; i < nearestGroup.Count; i++)
+                                {
+                                    var l = nearestGroup[i];
+                                    if (l && l.target == c.transform && l.target.gameObject.activeInHierarchy) { hovered = l; break; }
+                                }
+                            }
+                        }
                         Vector3 p = hand.transform.position;
                         for (int i = 0; i < nearestGroup.Count; i++)
                         {
@@ -202,7 +237,8 @@ namespace MoonlitTails.Gameplay
                             if (d < l.showNearHand && d < bestDistance) { bestDistance = d; best = l; }
                         }
                     }
-                    if (best) picked.Add(best);
+                    var chosen = hovered ? hovered : best;
+                    if (chosen) picked.Add(chosen);
                 }
             }
             return picked.Contains(label);
