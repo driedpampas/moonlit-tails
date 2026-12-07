@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using MoonlitTails.Drinks;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -15,13 +16,21 @@ namespace MoonlitTails.Gameplay
     /// bubble over each customer, the check when a drink is served), the reset button, and putting props back when
     /// they leave the bar.
     ///
-    /// The game runs in days. Each day the customers listed for it come one at a time, in that order: one walks in
-    /// from the door to the bar, orders one of that day's drinks, and waits until they get a drink they'll take. Then
-    /// they pay, tell the next line of their story, walk out, and the next one comes in. After the last one everything
-    /// fades to black and the Day Break screen shows the day's coins and drinks, with a store for gifts, until the player
-    /// picks Next day (the last day repeats). Without a Day Break screen, a card shows for a few seconds instead.
-    /// With no days set, customers come in a random order and order any drink.
-    /// Only the customer in the bar is switched on, so the others cost nothing to draw or animate.
+    /// The game follows the characters' story scripts (Markdown files in Resources/Story, see
+    /// Docs/Characters/STORY_FORMAT.md). Each script says on which days the character comes in and in which place in the
+    /// queue, what they say, and which drink they ask for. Two characters with the same place come in together and sit
+    /// side by side, each with their own coaster and ticket. On a choice visit the ticket shows two drinks: the one the
+    /// player serves is the answer, and the character says that answer's line. On the gift visit they react to the gift
+    /// (if the player bought it in the store) and order their usual drink. After the last scripted day the bar stays
+    /// open: every character comes in once a day and orders a random drink.
+    ///
+    /// Each group comes in from the door, orders when they reach the bar, and waits until they get a drink they'll take.
+    /// When everyone in the group has been served they leave, and the next group comes in. After the day's last group
+    /// everything fades to black and the Day Break screen shows the day's coins and drinks, with a store, until the
+    /// player picks Next day. Only the customers in the bar are switched on, so the others cost nothing.
+    ///
+    /// Without story files, the Days list below says who comes in (one at a time, ordering that day's drinks), and with
+    /// no days either customers come in a random order and order any drink.
     ///
     /// It lives on the "Drink Game" object in the scene; the customers, their tickets, the serve panel and the reset
     /// button are set on it in the Inspector. The props carry their own gameplay components, set in their prefabs.
@@ -32,9 +41,10 @@ namespace MoonlitTails.Gameplay
         [Serializable]
         public class Seat
         {
+            [Tooltip("Who they are. Their story script is the file in Resources/Story whose Name matches the profile's display name.")]
             public CustomerProfile profile;
             [Tooltip("The character model.")] public Transform body;
-            [Tooltip("The ticket on the rail that shows their order. Customers can share one: it is blank unless they have an order.")] public Transform ticketSpot;
+            [Tooltip("The ticket on the rail that shows their order when they sit alone in the middle. Customers can share one: it is blank unless they have an order.")] public Transform ticketSpot;
         }
 
         /// <summary>A customer during play. Read it from tools; change it only through DrinkGame's methods.</summary>
@@ -47,19 +57,55 @@ namespace MoonlitTails.Gameplay
             public FloatingLabel Bubble { get; internal set; }
             /// <summary>Their eye expressions, or null if the character model has none.</summary>
             public FaceExpressions Face { get; internal set; }
+            /// <summary>Their gibberish voice.</summary>
+            public CustomerVoice Voice { get; internal set; }
+            /// <summary>The ticket showing their order this visit (theirs, or the one for their side when two sit together).</summary>
             public FloatingLabel Ticket { get; internal set; }
+            /// <summary>The open order (on a choice visit, the first of the drinks they'd take), or null.</summary>
             public DrinkOrder Order { get; internal set; }
+            /// <summary>Every drink they'd take now. One, or more on a choice visit.</summary>
+            public IReadOnlyList<DrinkOrder> Orders => orders;
+            internal readonly List<DrinkOrder> orders = new List<DrinkOrder>();
             public int StoryIndex { get; internal set; }
             public bool Missed { get; internal set; }
             /// <summary>Waved at (and waved back) this visit.</summary>
             public bool WavedThisVisit { get; internal set; }
             /// <summary>What they said when they ordered, so a wave hello can keep it on screen.</summary>
-            internal string OrderLine;
+            internal string OrderLine;   // the small line under each sentence while they wait (their order)
             /// <summary>Gifts they've been given so far.</summary>
             public int GiftsReceived { get; internal set; }
+            /// <summary>Their story script, or null.</summary>
+            public StoryScript Script { get; internal set; }
+            /// <summary>This visit's part of their script, or null (no script, or after the story).</summary>
+            public StoryVisit Visit { get; internal set; }
+            /// <summary>Story visits played so far.</summary>
+            public int VisitsDone { get; internal set; }
+            /// <summary>Where they sit: -1 the middle spot (alone), 0 and 1 the two spots side by side.</summary>
+            public int Slot { get; internal set; } = -1;
+            /// <summary>At the bar (done walking in).</summary>
+            public bool Arrived { get; internal set; }
+            /// <summary>Got their gift on this visit.</summary>
+            public bool GotGift { get; internal set; }
+            internal Animator animator;
+            internal RuntimeAnimatorController idleController;
+            internal AnimatorOverrideController walkController;
+            internal bool walkingAnim;
+            internal int pathIndex;
+            internal float walked, startAt;
+            internal bool walking, outside;
+            internal readonly List<(float at, Expression mood, float seconds)> cues = new List<(float, Expression, float)>();
+            /// <summary>The sentences still to say, one bubble each, and how long each shows.</summary>
+            internal readonly List<(string text, float seconds)> talk = new List<(string, float)>();
+            internal float talkNext, talkEnds;
+            internal Color talkColor;
+            internal string talkFooter, talkCurrent;
+            /// <summary>Talking: a sentence is showing or waiting to show.</summary>
+            public bool Talking => talk.Count > 0 || Time.time < talkEnds;
+            /// <summary>The sentence in the bubble now (without the small line under it), or null.</summary>
+            public string Saying => Time.time < talkEnds ? talkCurrent : null;
         }
 
-        /// <summary>One day: who comes in, in order.</summary>
+        /// <summary>One day: who comes in, in order (used only without story files).</summary>
         [Serializable]
         public class Day
         {
@@ -67,26 +113,40 @@ namespace MoonlitTails.Gameplay
             public int[] customers = new int[0];
         }
 
-        /// <summary>Where the customer whose turn it is has got to. DayOver: the day's card is showing.</summary>
+        /// <summary>Where the customers whose turn it is have got to. DayOver: the day's card is showing.</summary>
         public enum Visit { Away, WalkingIn, AtBar, Served, WalkingOut, DayOver }
 
         [Header("Customers")]
-        [Tooltip("The customers. Who comes in when is set in Days below.")]
+        [Tooltip("The customers. Who comes in when is set by the story files (or Days below).")]
         [SerializeField] List<Seat> seats = new List<Seat>();
-        [Tooltip("The way in, from the door to the spot at the bar. Customers leave the same way back.")]
+        [Tooltip("The way in, from the door to the middle spot at the bar. Customers leave the same way back.")]
         [SerializeField] Transform[] walkPath = new Transform[0];
+        [Tooltip("The two spots at the bar for two customers who come in together (instead of the walk path's last point).")]
+        [SerializeField] Transform[] sideBySideSpots = new Transform[2];
+        [Tooltip("The tickets for those two spots.")]
+        [SerializeField] Transform[] sideBySideTickets = new Transform[2];
+        [Tooltip("Seconds the second of two customers waits before following the first in (and out).")]
+        public float followDelay = 1.2f;
         [Tooltip("Metres per second.")]
         public float walkSpeed = 1.2f;
+        [Tooltip("The walk cycle (Animations/Customer_Walk.anim, made by Tools > Moonlit Tails > Make Walk Cycle). It replaces the idle while they walk.")]
+        [SerializeField] AnimationClip walkClip;
+        [Tooltip("Metres covered by one loop of the walk cycle (two steps), so the feet keep up with the walking speed.")]
+        public float metresPerCycle = 0.7f;
         [Tooltip("How high (m) a walking customer bobs, and how many bobs per metre.")]
         public float hopHeight = 0.04f;
         public float hopsPerMetre = 2.5f;
-        [Tooltip("Seconds a served customer stays to say their line before they leave.")]
+        [Tooltip("Seconds served customers stay to say their line before they leave (longer lines stay longer).")]
         public float leaveDelay = 5f;
-        [Tooltip("Seconds between one customer leaving and the next one coming in.")]
+        [Tooltip("Seconds between one group leaving and the next one coming in.")]
         public float nextCustomerDelay = 2f;
 
+        [Header("Story")]
+        [Tooltip("What customers call the player: it replaces (player) in the story files.")]
+        public string playerName = "bartender";
+
         [Header("Days")]
-        [Tooltip("One entry per day, in order. Each day's customers order that day's drinks from the recipe list (Day 1, Day 2…). After the last day, it repeats. Empty = a random customer each time, ordering any drink.")]
+        [Tooltip("Only without story files: one entry per day, in order. Each day's customers order that day's drinks from the recipe list (Day 1, Day 2…). After the last day, it repeats. Empty = a random customer each time, ordering any drink.")]
         [SerializeField] List<Day> days = new List<Day>();
         [Tooltip("The pause between days: black, the day's takings, the store, and Next day. Empty = a card shows for Day Break seconds and the next day starts by itself.")]
         [SerializeField] DayBreak dayBreakScreen;
@@ -116,19 +176,28 @@ namespace MoonlitTails.Gameplay
         public int ServedCount { get; private set; }
         /// <summary>Coins earned so far, over all days.</summary>
         public int Money { get; private set; }
-        /// <summary>The day being played, from 1 (0 when no days are set).</summary>
-        public int DayNumber => days.Count > 0 ? dayIndex + 1 : 0;
-        /// <summary>The day after this one (the last day repeats).</summary>
-        public int NextDayNumber => days.Count > 0 ? Mathf.Min(dayIndex + 1, days.Count - 1) + 1 : 0;
+        /// <summary>The day being played, from 1 (0 with no story and no days).</summary>
+        public int DayNumber => HasStory || days.Count > 0 ? dayIndex + 1 : 0;
+        /// <summary>The day after this one (without a story the last day repeats).</summary>
+        public int NextDayNumber => HasStory ? dayIndex + 2 : days.Count > 0 ? Mathf.Min(dayIndex + 1, days.Count - 1) + 1 : 0;
         public DayBreak DayBreakScreen => dayBreakScreen;
         /// <summary>Extra coins on every drink served (the store's tip jar).</summary>
         public int TipBonus { get; private set; }
         public int DayCoins { get; private set; }
         public int DayServed { get; private set; }
         public PayRules Pay => pay;
-        /// <summary>The customer in the bar (an index into <see cref="Seats"/>), or -1 between customers.</summary>
-        public int Current { get; private set; } = -1;
-        public DrinkOrder CurrentOrder => Current >= 0 && Current < states.Count ? states[Current].Order : null;
+        /// <summary>The customers in the bar now (indices into <see cref="Seats"/>), in the order they came in.</summary>
+        public IReadOnlyList<int> Party => party;
+        /// <summary>A customer in the bar (the first still waiting for a drink, else the first), or -1 between customers.</summary>
+        public int Current
+        {
+            get
+            {
+                for (int i = 0; i < party.Count; i++) if (states[party[i]].Order != null) return party[i];
+                return party.Count > 0 ? party[0] : -1;
+            }
+        }
+        public DrinkOrder CurrentOrder => Current >= 0 ? states[Current].Order : null;
         public Visit Phase { get; private set; }
         public ServeStation Station => serve;
         public Transform PlayerSpot => playerSpot;
@@ -136,18 +205,34 @@ namespace MoonlitTails.Gameplay
         public IceScoop IceScoop => iceScoop;
         public Transform MenuBoardText => menuBoardText;
         public Transform ResetButtonObject => resetButton ? resetButton.transform : null;
+        /// <summary>True when story files were found and are being played.</summary>
+        public bool HasStory => schedule != null && schedule.Days.Count > 0;
+        /// <summary>Days with a script (after them the bar runs free play).</summary>
+        public int StoryDays => HasStory ? schedule.Days.Count : 0;
+        public IReadOnlyList<StoryScript> Scripts => scripts;
+        /// <summary>Problems found reading the story files (also logged as warnings).</summary>
+        public IReadOnlyList<string> StoryProblems => storyProblems;
 
         readonly List<SeatState> states = new List<SeatState>();
         readonly List<CustomerProfile> runtimeProfiles = new List<CustomerProfile>();
+        readonly List<int> party = new List<int>();
+        readonly List<StoryScript> scripts = new List<StoryScript>();
+        readonly List<string> storyProblems = new List<string>();
+        readonly Dictionary<string, string> answers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        StorySchedule schedule;
+        List<List<(int seat, int visit)>> todaysGroups;
         IReadOnlyList<GlassVariant> glasses = new GlassVariant[0];
         IReadOnlyList<string> garnishColors = new string[0];
         System.Random rng;
         bool ordersEnabled, resetHooked;
-        int lastCustomer = -1, pathIndex, dayIndex, visitIndex;
-        float phaseUntil, walked;
+        int lastCustomer = -1, dayIndex, visitIndex;
+        float phaseUntil;
         readonly HashSet<string> orderedToday = new HashSet<string>();
         readonly Dictionary<int, (string name, string thanks)> gifts = new Dictionary<int, (string, string)>();
+        readonly Dictionary<Transform, FloatingLabel> ticketLabels = new Dictionary<Transform, FloatingLabel>();
         FloatingLabel dayCard;
+
+        static readonly Regex PlayerWord = new Regex(@"\(player(?: name)?\)", RegexOptions.IgnoreCase);
 
         // ------------------------------------------------------------------ start
         void Start()
@@ -163,11 +248,7 @@ namespace MoonlitTails.Gameplay
             if (seats.Count == 0) { Debug.LogError($"[Moonlit] {name}: no customer seats set", this); ordersEnabled = false; }
             if (glasses.Count == 0) { Debug.LogError($"[Moonlit] {name}: no glasses in the scene, so customers can't order", this); ordersEnabled = false; }
             if (walkPath.Length < 2 || walkPath.Any(p => !p)) { Debug.LogError($"[Moonlit] {name}: the walk path needs at least a door and a bar spot", this); ordersEnabled = false; }
-            for (int d = 0; d < days.Count; d++)
-                if (days[d].customers.Length == 0 || days[d].customers.Any(i => i < 0 || i >= seats.Count))
-                { Debug.LogError($"[Moonlit] {name}: Day {d + 1} needs customers, each a number from 0 to {seats.Count - 1}", this); ordersEnabled = false; }
 
-            var tickets = new Dictionary<Transform, FloatingLabel>();
             foreach (var seat in seats)
             {
                 if (!seat.body) continue;
@@ -175,18 +256,25 @@ namespace MoonlitTails.Gameplay
                 if (!profile) { profile = CustomerProfile.Fallback(seat.body.name); runtimeProfiles.Add(profile); }
                 var s = new SeatState { Profile = profile, Body = seat.body, TicketSpot = seat.ticketSpot,
                                         Face = seat.body.GetComponentInChildren<FaceExpressions>(true) };
+                SetUpWalk(s);
+                s.Voice = seat.body.gameObject.AddComponent<CustomerVoice>();
+                s.Voice.Configure(profile.voice, profile.displayName);
                 s.Bubble = FloatingLabel.Create(seat.body, HeadHeight(seat.body) + 0.24f, 0.48f);
                 s.Bubble.ConfigureDialogueBubble(0.48f, 1.05f);
-                if (seat.ticketSpot)
-                {
-                    if (!tickets.TryGetValue(seat.ticketSpot, out var ticket))
-                        tickets[seat.ticketSpot] = ticket = FloatingLabel.Create(seat.ticketSpot, 0.06f, 0.2f);
-                    s.Ticket = ticket;
-                }
+                s.Ticket = TicketLabel(seat.ticketSpot);
                 states.Add(s);
                 ShowTicket(states.Count - 1);
                 if (ordersEnabled) seat.body.gameObject.SetActive(false);   // away until it's their turn
             }
+            foreach (var t in sideBySideTickets) TicketLabel(t);
+
+            LoadStory();
+            if (!HasStory)
+                for (int d = 0; d < days.Count; d++)
+                    if (days[d].customers.Length == 0 || days[d].customers.Any(i => i < 0 || i >= states.Count))
+                    { Debug.LogError($"[Moonlit] {name}: Day {d + 1} needs customers, each a number from 0 to {states.Count - 1}", this); ordersEnabled = false; }
+            PlanDay();
+
             phaseUntil = Time.time + nextCustomerDelay;
             if (walkPath.Length > 0 && walkPath[walkPath.Length - 1])
                 dayCard = FloatingLabel.Create(walkPath[walkPath.Length - 1], 1.25f, 0.8f);
@@ -194,7 +282,69 @@ namespace MoonlitTails.Gameplay
 
             Debug.Log($"[Moonlit] DrinkGame ready: {FindObjectsByType<IngredientSource>(FindObjectsSortMode.None).Length} ingredient props, " +
                       $"{DrinkContainer.All.Count(c => c.IsGlass)} glasses, {FindObjectsByType<Garnish>(FindObjectsSortMode.None).Length} garnishes, " +
-                      $"{states.Count} customers.");
+                      $"{states.Count} customers, {scripts.Count} story scripts over {StoryDays} days.");
+        }
+
+        /// <summary>A copy of their animator setup with the walk cycle in place of the idles (tail and ears layers kept).</summary>
+        void SetUpWalk(SeatState s)
+        {
+            s.animator = s.Body.GetComponentInChildren<Animator>(true);
+            if (!walkClip || !s.animator || !s.animator.runtimeAnimatorController) return;
+            s.idleController = s.animator.runtimeAnimatorController;
+            s.walkController = new AnimatorOverrideController(s.idleController) { name = s.idleController.name + " (walking)" };
+            var swaps = new List<KeyValuePair<AnimationClip, AnimationClip>>();
+            s.walkController.GetOverrides(swaps);
+            for (int i = 0; i < swaps.Count; i++)
+                if (swaps[i].Key && swaps[i].Key.name.StartsWith("Idle")) swaps[i] = new KeyValuePair<AnimationClip, AnimationClip>(swaps[i].Key, walkClip);
+            s.walkController.ApplyOverrides(swaps);
+        }
+
+        void SetWalking(SeatState c, bool on)
+        {
+            if (c.walkingAnim == on || !c.walkController || !c.animator) return;
+            c.walkingAnim = on;
+            c.animator.runtimeAnimatorController = on ? c.walkController : c.idleController;
+            c.animator.speed = on ? walkSpeed / Mathf.Max(0.1f, metresPerCycle) * walkClip.length : 1f;
+        }
+
+        FloatingLabel TicketLabel(Transform spot)
+        {
+            if (!spot) return null;
+            if (!ticketLabels.TryGetValue(spot, out var label))
+                ticketLabels[spot] = label = FloatingLabel.Create(spot, 0.06f, 0.2f);
+            return label;
+        }
+
+        /// <summary>Reads the story files, matches each to the customer with that name, and builds the days from them.</summary>
+        void LoadStory()
+        {
+            foreach (var s in StoryScript.LoadAll(storyProblems))
+            {
+                int seat = states.FindIndex(c => string.Equals(c.DisplayName, s.Name, StringComparison.OrdinalIgnoreCase));
+                if (seat < 0) { storyProblems.Add($"{s.Source}: no customer called {s.Name} in the Drink Game's Customers list, so they don't come in"); continue; }
+                states[seat].Script = s;
+                scripts.Add(s);
+            }
+            schedule = StorySchedule.Build(scripts, storyProblems);
+            foreach (var p in storyProblems) Debug.LogWarning("[Moonlit] Story: " + p, this);
+            if (dayBreakScreen && scripts.Count > 0) dayBreakScreen.UseGifts(StoryGifts());
+        }
+
+        /// <summary>The gifts the scripts ask for, as store items.</summary>
+        List<DayBreak.Item> StoryGifts()
+        {
+            var list = new List<DayBreak.Item>();
+            for (int i = 0; i < states.Count; i++)
+            {
+                var g = states[i].Script?.GiftVisit;
+                if (g == null) continue;
+                list.Add(new DayBreak.Item
+                {
+                    name = g.Gift, price = g.GiftPrice, effect = DayBreak.Effect.Gift, forCustomer = i,
+                    description = "they'll tip double on that visit", thanks = g.GiftBought,
+                });
+            }
+            return list;
         }
 
         void OnEnable() { HookReset(true); Mishaps.Happened += OnMishap; }
@@ -247,18 +397,45 @@ namespace MoonlitTails.Gameplay
             }
 
             if (!ordersEnabled || states.Count == 0) return;
+            PlayCues();
+            PlayTalk();
             WatchForWave();
             switch (Phase)
             {
                 case Visit.Away: if (Time.time >= phaseUntil) ComeIn(); break;
-                case Visit.WalkingIn: if (Walk(+1)) Order(); break;
-                case Visit.Served: if (Time.time >= phaseUntil) { Phase = Visit.WalkingOut; pathIndex = walkPath.Length - 2; } break;
-                case Visit.WalkingOut: if (Walk(-1)) GoAway(); break;
+                case Visit.WalkingIn:
+                case Visit.AtBar: WalkIn(); break;
+                case Visit.Served: if (Time.time >= phaseUntil) LeaveBar(); break;
+                case Visit.WalkingOut: if (WalkOut()) GoAway(); break;
                 case Visit.DayOver: if (!dayBreakScreen && Time.time >= phaseUntil) NextDay(); break;
             }
         }
 
         // ------------------------------------------------------------------ days
+        /// <summary>Who comes in today, group by group: from the story, from Days, or (free play) everyone once.</summary>
+        void PlanDay()
+        {
+            todaysGroups = new List<List<(int, int)>>();
+            if (HasStory && dayIndex < schedule.Days.Count)
+            {
+                foreach (var group in schedule.Days[dayIndex])
+                {
+                    var g = group.Select(e => (states.FindIndex(c => c.Script == e.Script), e.Visit)).Where(e => e.Item1 >= 0).ToList();
+                    if (g.Count > 0) todaysGroups.Add(g);
+                }
+                if (todaysGroups.Count > 0) return;
+            }
+            if (HasStory)
+            {
+                // after the story: every character once, in a random order, ordering random drinks
+                var everyone = Enumerable.Range(0, states.Count).Where(i => states[i].Script != null).OrderBy(_ => rng.Next()).ToList();
+                foreach (var i in everyone) todaysGroups.Add(new List<(int, int)> { (i, -1) });
+                return;
+            }
+            if (days.Count > 0)
+                foreach (var i in days[dayIndex].customers) todaysGroups.Add(new List<(int, int)> { (i, -1) });
+        }
+
         void EndDay()
         {
             Phase = Visit.DayOver;
@@ -273,20 +450,22 @@ namespace MoonlitTails.Gameplay
             if (Phase == Visit.DayOver) NextDay();
         }
 
-        /// <summary>Ends the day now: the customer in the bar (if any) leaves without their drink. For tests and the demo.</summary>
+        /// <summary>Ends the day now: the customers in the bar (if any) leave without their drinks. For tests and the demo.</summary>
         public void EndDayNow()
         {
-            if (days.Count == 0 || Phase == Visit.DayOver) return;
-            if (Current >= 0)
+            if ((!HasStory && days.Count == 0) || Phase == Visit.DayOver) return;
+            foreach (int i in party)
             {
-                var c = states[Current];
+                var c = states[i];
                 c.Bubble.Flash("", GameVisuals.Ink, 0f);
-                c.Order = null;
-                ShowTicket(Current);
+                StopTalking(c);
+                ClearOrder(c);
+                ShowTicket(i);
                 c.Body.gameObject.SetActive(false);
-                Current = -1;
+                if (c.Visit != null) c.VisitsDone++;
             }
-            visitIndex = days[dayIndex].customers.Length;
+            party.Clear();
+            visitIndex = todaysGroups.Count;
             EndDay();
         }
 
@@ -302,7 +481,20 @@ namespace MoonlitTails.Gameplay
         /// <summary>Is there a gift waiting for this customer's next visit?</summary>
         public bool GiftWaiting(int seat) => gifts.ContainsKey(seat);
 
-        /// <summary>A gift for a customer: on their next visit they say <paramref name="thanks"/> and tip double for that drink.</summary>
+        /// <summary>True when a customer's gift visit has already happened, so a gift for them can't be given any more.</summary>
+        public bool GiftTooLate(int seat)
+        {
+            if (seat < 0 || seat >= states.Count) return false;
+            var c = states[seat];
+            if (c.Script == null) return false;
+            int giftVisit = c.Script.Visits.FindIndex(v => v.HasGift);
+            return giftVisit >= 0 && c.VisitsDone > giftVisit;
+        }
+
+        /// <summary>
+        /// A gift for a customer: on their gift visit (with a story; otherwise their next visit) they say
+        /// <paramref name="thanks"/> and tip double for that drink.
+        /// </summary>
         public void WrapGift(int seat, string giftName, string thanks)
         {
             if (seat >= 0 && seat < states.Count) gifts[seat] = (giftName, thanks);
@@ -310,96 +502,206 @@ namespace MoonlitTails.Gameplay
 
         public void AddTipBonus(int coins) => TipBonus += Mathf.Max(0, coins);
 
+        /// <summary>The answer a character gave on their choice visit (the label of the drink served, e.g. "Sweet"), or null.</summary>
+        public string StoryAnswer(string character) => answers.TryGetValue(character, out var a) ? a : null;
+
         void NextDay()
         {
-            dayIndex = Mathf.Min(dayIndex + 1, days.Count - 1);   // the last day repeats
+            dayIndex = HasStory ? dayIndex + 1 : Mathf.Min(dayIndex + 1, Mathf.Max(0, days.Count - 1));   // without a story the last day repeats
             visitIndex = 0;
             DayCoins = DayServed = 0;
             orderedToday.Clear();
+            PlanDay();
             Phase = Visit.Away;
             phaseUntil = Time.time + nextCustomerDelay;
         }
 
-        // ------------------------------------------------------------------ a customer's visit
+        // ------------------------------------------------------------------ a visit
         void ComeIn()
         {
-            if (days.Count > 0)
+            List<(int seat, int visit)> group;
+            if (todaysGroups.Count > 0)
             {
+                if (visitIndex >= todaysGroups.Count) { EndDay(); return; }
                 if (visitIndex == 0 && dayCard) dayCard.Flash($"{GameVisuals.MoonIcon} <b>Day {DayNumber}</b>", GameVisuals.Ink, 3f);
-                Current = days[dayIndex].customers[visitIndex];
+                group = todaysGroups[visitIndex];
             }
             else
-                do Current = rng.Next(states.Count); while (Current == lastCustomer && states.Count > 1);
-            lastCustomer = Current;
-            var body = states[Current].Body;
-            body.SetPositionAndRotation(walkPath[0].position, Quaternion.LookRotation(Flat(walkPath[1].position - walkPath[0].position)));
-            body.gameObject.SetActive(true);
-            pathIndex = 1;
-            walked = 0f;
-            states[Current].WavedThisVisit = false;
-            states[Current].OrderLine = null;
+            {
+                int pick;
+                do pick = rng.Next(states.Count); while (pick == lastCustomer && states.Count > 1);
+                group = new List<(int, int)> { (pick, -1) };
+            }
+
+            party.Clear();
+            bool sideBySide = group.Count > 1 && sideBySideSpots.Length >= group.Count && sideBySideSpots.Take(group.Count).All(t => t);
+            for (int k = 0; k < group.Count; k++)
+            {
+                int i = group[k].seat;
+                var c = states[i];
+                lastCustomer = i;
+                c.Visit = group[k].visit >= 0 && c.Script != null && group[k].visit < c.Script.Visits.Count ? c.Script.Visits[group[k].visit] : null;
+                c.Slot = sideBySide ? k : -1;
+                c.Ticket = c.Slot >= 0 && c.Slot < sideBySideTickets.Length && sideBySideTickets[c.Slot]
+                    ? TicketLabel(sideBySideTickets[c.Slot]) : TicketLabel(c.TicketSpot);
+                c.Arrived = c.walking = c.outside = c.GotGift = false;
+                c.WavedThisVisit = false;
+                c.OrderLine = null;
+                c.cues.Clear();
+                StopTalking(c);
+                c.startAt = Time.time + k * followDelay;
+                c.pathIndex = 1;
+                c.walked = 0f;
+                c.Body.SetPositionAndRotation(walkPath[0].position, Quaternion.LookRotation(Flat(walkPath[1].position - walkPath[0].position)));
+                c.Body.gameObject.SetActive(false);
+                party.Add(i);
+            }
             wave.Restart();
             Phase = Visit.WalkingIn;
         }
 
-        /// <summary>Moves the customer along the walk path, bobbing. True once they're past its end (+1) or its start (-1).</summary>
-        bool Walk(int direction)
+        /// <summary>The walk path's point <paramref name="i"/> for this customer: the last one is their spot at the bar.</summary>
+        Vector3 PathPoint(SeatState c, int i)
+            => i == walkPath.Length - 1 && c.Slot >= 0 ? sideBySideSpots[c.Slot].position : walkPath[i].position;
+
+        void WalkIn()
         {
-            var body = states[Current].Body;
-            Vector3 target = walkPath[pathIndex].position;
+            foreach (int i in party)
+            {
+                var c = states[i];
+                if (c.Arrived || Time.time < c.startAt) continue;
+                if (!c.Body.gameObject.activeSelf) c.Body.gameObject.SetActive(true);
+                if (Walk(c, +1)) { c.Arrived = true; Order(i); }
+            }
+        }
+
+        bool WalkOut()
+        {
+            bool allOut = true;
+            foreach (int i in party)
+            {
+                var c = states[i];
+                if (c.outside) continue;
+                allOut = false;
+                if (Time.time < c.startAt) continue;
+                if (Walk(c, -1)) { c.outside = true; c.Body.gameObject.SetActive(false); }
+            }
+            return allOut;
+        }
+
+        /// <summary>Moves a customer along the walk path, bobbing. True once they're past its end (+1) or its start (-1).</summary>
+        bool Walk(SeatState c, int direction)
+        {
+            var body = c.Body;
+            Vector3 target = PathPoint(c, c.pathIndex);
             Vector3 at = body.position; at.y = target.y;
             Vector3 to = target - at;
             float step = walkSpeed * Time.deltaTime;
-            if (to.magnitude <= step) { at = target; pathIndex += direction; }
+            if (to.magnitude <= step) { at = target; c.pathIndex += direction; }
             else
             {
                 at += to.normalized * step;
                 body.rotation = Quaternion.RotateTowards(body.rotation, Quaternion.LookRotation(Flat(to)), 360f * Time.deltaTime);
             }
-            walked += step;
-            bool done = pathIndex < 0 || pathIndex >= walkPath.Length;
-            float hop = done ? 0f : Mathf.Abs(Mathf.Sin(walked * hopsPerMetre * Mathf.PI)) * hopHeight;
+            c.walked += step;
+            bool done = c.pathIndex < 0 || c.pathIndex >= walkPath.Length;
+            SetWalking(c, !done);
+            float hop = done || c.walkingAnim ? 0f : Mathf.Abs(Mathf.Sin(c.walked * hopsPerMetre * Mathf.PI)) * hopHeight;   // the bob, when there's no walk cycle
             body.position = at + Vector3.up * hop;
             return done;
         }
 
-        void Order()
+        void Order(int seat)
         {
-            var c = states[Current];
+            var c = states[seat];
             if (playerSpot) c.Body.rotation = Quaternion.LookRotation(Flat(playerSpot.position - c.Body.position));
-            Phase = Visit.AtBar;
+            if (Phase == Visit.WalkingIn) Phase = Visit.AtBar;
+            ClearOrder(c);
+            c.Missed = false;
+            int tip = pay.RollTip(rng);
+
+            if (c.Visit != null) { OrderFromScript(seat, tip); return; }
+
             var settings = new OrderGenerator.Settings { Day = DayNumber, Exclude = orderedToday };
             if (!OrderGenerator.TryGenerate(rng, glasses, garnishColors, out var order, settings)) return;
             if (!string.IsNullOrEmpty(order.Name)) orderedToday.Add(order.Name);
-            order.Tip = pay.RollTip(rng);
-            string hello = FaceExpressions.TakeTag(Pick(c.Profile.greetings), out var mood);
-            if (mood.HasValue) Face(Current, mood.Value, StoryMoodSeconds);
-            if (gifts.TryGetValue(Current, out var gift))
+            order.Tip = tip;
+            string hello = Pick(c.Profile.greetings);
+            string note = "";
+            if (c.Script == null && gifts.TryGetValue(seat, out var gift))   // no story: the gift comes on their next visit
             {
-                Face(Current, Expression.Sparkle, 3.5f);
-                gifts.Remove(Current);
+                gifts.Remove(seat);
                 c.GiftsReceived++;
                 order.Tip *= 2;
-                hello = $"<color=#FFB3C7>{gift.thanks}</color>\n<size=80%>({gift.name}: tip x2 today)</size>";
+                hello = $"[sparkle] <color=#FFB3C7>{gift.thanks}</color>";
+                note = $"\n({gift.name}: tip x2 today)";
             }
+            c.orders.Add(order);
             c.Order = order;
-            c.Missed = false;
-            string ask = string.IsNullOrEmpty(order.Name) ? "" : $"\n<color=#FFE699>I'd like a <b>{order.Name}</b>.</color>";
-            c.OrderLine = hello + ask;
-            Say(Current, c.OrderLine, GameVisuals.Ink, 7f);
-            ShowTicket(Current);
+            c.OrderLine = (string.IsNullOrEmpty(order.Name) ? "" : $"<color=#FFE699>I'd like a <b>{order.Name}</b>.</color>") + note;
+            Speak(seat, hello, GameVisuals.Ink, 0f, c.OrderLine);
+            ShowTicket(seat);
+        }
+
+        void OrderFromScript(int seat, int tip)
+        {
+            var c = states[seat];
+            var v = c.Visit;
+            var lines = new List<string>();
+            string note = "";
+            if (v.HasGift)
+            {
+                if (gifts.TryGetValue(seat, out var gift))
+                {
+                    gifts.Remove(seat);
+                    c.GiftsReceived++;
+                    c.GotGift = true;
+                    tip *= 2;
+                    string thanks = string.IsNullOrEmpty(gift.thanks) ? "[sparkle] Thank you!" : gift.thanks;
+                    lines.Add($"<color=#FFB3C7>{thanks}</color>");
+                    note = $"\n({gift.name}: tip x2 today)";
+                }
+                else if (!string.IsNullOrEmpty(v.GiftDeclined)) lines.Add(v.GiftDeclined);
+            }
+            if (!string.IsNullOrEmpty(v.Before)) lines.Add(v.Before);
+
+            if (v.Options.Count == 0)
+            {
+                var usual = c.Script.Usual;
+                if (usual == null) return;
+                c.orders.Add(usual.ToOrder(tip));
+                c.OrderLine = $"<color=#FFE699>My usual, please: <b>{usual.Name}</b>.</color>";
+            }
+            else
+            {
+                foreach (var o in v.Options) c.orders.Add(o.Recipe.ToOrder(tip));
+                c.OrderLine = v.IsChoice
+                    ? "<color=#FFE699>" + string.Join("  or  ", v.Options.Select(o => $"{o.Label}: <b>{o.Recipe.Name}</b>")) + "</color>"
+                    : $"<color=#FFE699>I'd like a <b>{v.Options[0].Recipe.Name}</b>.</color>";
+            }
+            c.OrderLine += note;
+            c.Order = c.orders[0];
+            Speak(seat, string.Join("\n", lines), GameVisuals.Ink, 0f, c.OrderLine);
+            ShowTicket(seat);
+        }
+
+        static void ClearOrder(SeatState c)
+        {
+            c.Order = null;
+            c.orders.Clear();
         }
 
         /// <summary>
-        /// While a customer walks in or waits at the bar, a wave makes them smile and say hi, once a visit. Cheap: only
-        /// two hand positions a frame, and nothing at all once they've waved back.
+        /// While customers walk in or wait at the bar, a wave makes them smile and say hi, once a visit. Cheap: only
+        /// two hand positions a frame, and nothing at all once they've all waved back.
         /// </summary>
         void WatchForWave()
         {
-            if (Current < 0 || (Phase != Visit.WalkingIn && Phase != Visit.AtBar)) return;
-            var c = states[Current];
-            if (c.WavedThisVisit || !wave.Tick(Time.time)) return;
-            WaveBack(Current);
+            if (party.Count == 0 || (Phase != Visit.WalkingIn && Phase != Visit.AtBar)) return;
+            bool someoneLeft = false;
+            foreach (int i in party) if (!states[i].WavedThisVisit && states[i].Body.gameObject.activeSelf) someoneLeft = true;
+            if (!someoneLeft || !wave.Tick(Time.time)) return;
+            foreach (int i in party) if (states[i].Body.gameObject.activeSelf) WaveBack(i);
         }
 
         /// <summary>The customer waves back: a happy face and a hello (their order stays in the bubble). Used by tests too.</summary>
@@ -408,21 +710,45 @@ namespace MoonlitTails.Gameplay
             var c = states[seat];
             if (c.WavedThisVisit) return;
             c.WavedThisVisit = true;
+            c.cues.Clear();
             Face(seat, Expression.Happy, 2.5f);
             string hi = waveHellos.Length > 0 ? Pick(waveHellos) : "Hi!";
-            bool ordered = !string.IsNullOrEmpty(c.OrderLine);
-            Say(seat, ordered ? hi + "\n" + c.OrderLine : hi, GameVisuals.Ink, ordered ? 6f : 2.5f);
+            // the hello goes in front of what they were saying, which then starts again
+            if (c.Talking && c.talkCurrent != null) c.talk.Insert(0, (c.talkCurrent, SentenceSeconds(c.talkCurrent)));
+            if (!c.Talking) { c.talkColor = GameVisuals.Ink; c.talkFooter = c.OrderLine; }
+            c.talk.Insert(0, (hi, 1.6f));
+            c.talkNext = 0f;
+            PlayTalk();
+        }
+
+        /// <summary>Everyone is served and has said their line: they head back out, one after the other.</summary>
+        void LeaveBar()
+        {
+            for (int k = 0; k < party.Count; k++)
+            {
+                var c = states[party[k]];
+                c.pathIndex = walkPath.Length - 2;
+                c.startAt = Time.time + k * followDelay;
+            }
+            Phase = Visit.WalkingOut;
         }
 
         void GoAway()
         {
-            var c = states[Current];
-            c.Bubble.Flash("", GameVisuals.Ink, 0f);
-            c.Body.gameObject.SetActive(false);
-            Current = -1;
+            foreach (int i in party)
+            {
+                var c = states[i];
+                c.Bubble.Flash("", GameVisuals.Ink, 0f);
+                c.Body.gameObject.SetActive(false);
+                c.cues.Clear();
+                StopTalking(c);
+                if (c.Visit != null) c.VisitsDone++;
+                c.Visit = null;
+            }
+            party.Clear();
             Phase = Visit.Away;
             phaseUntil = Time.time + nextCustomerDelay;
-            if (days.Count > 0 && ++visitIndex >= days[dayIndex].customers.Length) EndDay();
+            if (todaysGroups.Count > 0 && ++visitIndex >= todaysGroups.Count) EndDay();
         }
 
         static Vector3 Flat(Vector3 v) { v.y = 0f; return v.sqrMagnitude > 1e-6f ? v : Vector3.forward; }
@@ -440,6 +766,8 @@ namespace MoonlitTails.Gameplay
         {
             if (order.Tip <= 0) order.Tip = pay.RollTip(rng);
             var c = states[seat];
+            ClearOrder(c);
+            c.orders.Add(order);
             c.Order = order;
             c.Missed = false;
             ShowTicket(seat);
@@ -451,18 +779,38 @@ namespace MoonlitTails.Gameplay
             var c = states[seat];
             if (!c.Ticket) return;
             if (c.Order == null) { c.Ticket.SetTitle(""); c.Ticket.ShowBars(null); return; }   // blank, so customers can share one ticket
-            var o = c.Order;
+            string tipLine = c.Order.Tip > 0 ? $"  {GameVisuals.CoinIcon}{c.Order.Tip}" : "";
+            var labels = c.Visit != null && c.Visit.IsChoice && c.orders.Count == c.Visit.Options.Count ? c.Visit.Options.Select(o => o.Label).ToList() : null;
+            if (c.orders.Count > 1)
+            {
+                var parts = new List<string>();
+                for (int k = 0; k < c.orders.Count; k++)
+                {
+                    var o = c.orders[k];
+                    string label = labels != null && !string.IsNullOrEmpty(labels[k]) ? labels[k] + ": " : "";
+                    string hint = c.Missed ? $"\n<size=55%><color=#BFE3FF>Tip: {o.Hint}</color></size>" : "";
+                    parts.Add($"<color=#FFE699>{label}<b>{o.Name}</b></color>\n<size=70%>{Extras(o)}</size>{hint}");
+                }
+                c.Ticket.SetTitle($"<b>{c.DisplayName}</b>{tipLine}\n<size=75%>one of:</size>\n" + string.Join("\n", parts));
+                c.Ticket.ShowBars(null);
+                return;
+            }
+            var order = c.Order;
+            string drinkName = string.IsNullOrEmpty(order.Name) ? "" : $"\n<color=#FFE699><b>{order.Name}</b></color>";
+            string tip = c.Missed ? $"\n<size=60%><color=#BFE3FF>Tip: {order.Hint}</color></size>" : "";
+            c.Ticket.SetTitle($"<b>{c.DisplayName}</b>{tipLine}{drinkName}\n<size=75%>{Extras(order)}</size>{tip}");
+            c.Ticket.ShowBars(order.Target);
+        }
+
+        static string Extras(DrinkOrder o)
+        {
             var extras = new List<string> { o.Method.ToString(), o.GlassVariant };
             if (o.Cold) extras.Add("Cold");
             if (o.Color != null) extras.Add(o.Color + " garnish");
-            string tipLine = o.Tip > 0 ? $"  {GameVisuals.CoinIcon}{o.Tip}" : "";
-            string drinkName = string.IsNullOrEmpty(o.Name) ? "" : $"\n<color=#FFE699><b>{o.Name}</b></color>";
-            string hint = c.Missed ? $"\n<size=60%><color=#BFE3FF>Tip: {o.Hint}</color></size>" : "";
-            c.Ticket.SetTitle($"<b>{c.DisplayName}</b>{tipLine}{drinkName}\n<size=75%>{string.Join(" · ", extras)}</size>{hint}");
-            c.Ticket.ShowBars(o.Target);
+            return string.Join(" · ", extras);
         }
 
-        /// <summary>How long a mood tagged on a story line or greeting shows (seconds).</summary>
+        /// <summary>The longest a mood from a line shows, if the line is short (seconds).</summary>
         const float StoryMoodSeconds = 6f;
 
         /// <summary>Shows an eye expression on a customer, if their model has them.</summary>
@@ -472,17 +820,24 @@ namespace MoonlitTails.Gameplay
             if (f && f.isActiveAndEnabled) f.Show(e, seconds);
         }
 
-        void FaceThen(int seat, Expression first, float firstSeconds, Expression then, float thenSeconds)
+        /// <summary>Plays the moods queued by <see cref="Speak"/> when their time comes.</summary>
+        void PlayCues()
         {
-            var f = seat >= 0 && seat < states.Count ? states[seat].Face : null;
-            if (f && f.isActiveAndEnabled) f.ShowThen(first, firstSeconds, then, thenSeconds);
+            for (int p = 0; p < party.Count; p++)
+            {
+                var c = states[party[p]];
+                if (c.cues.Count == 0 || Time.time < c.cues[0].at) continue;
+                var cue = c.cues[0];
+                c.cues.RemoveAt(0);
+                Face(party[p], cue.mood, cue.seconds);
+            }
         }
 
-        /// <summary>Something dropped, spilled or botched: the customer at the bar looks shocked.</summary>
+        /// <summary>Something dropped, spilled or botched: the customers at the bar look shocked.</summary>
         void OnMishap(Vector3 where)
         {
-            if (Current < 0 || (Phase != Visit.AtBar && Phase != Visit.Served)) return;
-            Face(Current, Expression.Shocked, 2f);
+            if (Phase != Visit.AtBar && Phase != Visit.Served) return;
+            foreach (int i in party) if (states[i].Arrived) Face(i, Expression.Shocked, 2f);
         }
 
         /// <summary>Shows a line in a customer's speech bubble.</summary>
@@ -491,48 +846,194 @@ namespace MoonlitTails.Gameplay
             states[seat].Bubble.Flash(text, color, seconds);
         }
 
-        /// <summary>
-        /// Hands a drink over to the open order it matches best (fewest penalty points) and says how it went. When
-        /// <see cref="PayRules.Accepts"/> allows the penalty count, the customer takes it and pays (less for each
-        /// penalty); otherwise they refuse it and keep waiting.
-        /// </summary>
-        public bool TryServe(ServedDrink drink, out string summary)
+        /// <summary>Seconds a sentence shows: long enough to read it comfortably (about 15 letters a second, plus a beat).</summary>
+        public static float SentenceSeconds(string text)
         {
-            int best = -1, penalties = int.MaxValue;
+            int letters = Regex.Replace(text ?? "", "<[^>]*>", "").Length;
+            return Mathf.Clamp(1.1f + letters * 0.065f, 2.2f, 7f);
+        }
+
+        /// <summary>A sentence this short is said together with the next one, if both still fit.</summary>
+        const int ShortSentence = 28, MaxTogether = 80, LongSentence = 100;
+        static readonly Regex SentenceEnd = new Regex(@"(?<=[.!?\u2026][""'\u201D)]*)\s+");
+        static readonly Regex Wrapper = new Regex(@"^((?:<[^>]+>)*)(.*?)((?:</[^>]+>)*)$", RegexOptions.Singleline);
+
+        /// <summary>
+        /// Cuts what a customer says into bubbles of a sentence or so: never a wall of text. Lines (\n) are cut at
+        /// sentence ends; a very short sentence goes with the next; a very long one is cut at the comma nearest its
+        /// middle. Markup round a whole line (a colour, italics) is kept on each piece.
+        /// </summary>
+        public static List<string> Sentences(string text)
+        {
+            var result = new List<string>();
+            foreach (var raw in (text ?? "").Split('\n'))
+            {
+                var m = Wrapper.Match(raw.Trim());
+                string open = m.Groups[1].Value, inner = m.Groups[2].Value.Trim(), close = m.Groups[3].Value;
+                if (inner.Length == 0) continue;
+                var pieces = new List<string>();
+                foreach (var sentence in SentenceEnd.Split(inner))
+                    if (sentence.Trim().Length > 0) SplitLong(sentence.Trim(), pieces);
+                string chunk = null;
+                foreach (var piece in pieces)
+                {
+                    if (chunk != null && Letters(chunk) < ShortSentence && Letters(chunk) + 1 + Letters(piece) <= MaxTogether) { chunk += " " + piece; continue; }
+                    if (chunk != null) result.Add(open + chunk + close);
+                    chunk = piece;
+                }
+                if (chunk != null) result.Add(open + chunk + close);
+            }
+            return result;
+        }
+
+        static void SplitLong(string sentence, List<string> into)
+        {
+            if (Letters(sentence) <= LongSentence) { into.Add(sentence); return; }
+            int mid = sentence.Length / 2, cut = -1;
+            for (int i = sentence.IndexOf(", "); i >= 0; i = sentence.IndexOf(", ", i + 1))
+                if (cut < 0 || Mathf.Abs(i - mid) < Mathf.Abs(cut - mid)) cut = i;
+            if (cut < 0) { into.Add(sentence); return; }
+            SplitLong(sentence.Substring(0, cut + 1), into);
+            SplitLong(sentence.Substring(cut + 2), into);
+        }
+
+        static int Letters(string text) => Regex.Replace(text, @"<[^>]*>|\[[^\]]*\]", "").Length;
+
+        /// <summary>
+        /// Says a line one sentence at a time (see <see cref="Sentences"/>), each for as long as it takes to read. Mood
+        /// tags in it ("Hello! [shy] May I…") come out of the text and play on their face when their sentence shows. The
+        /// moods start no sooner than <paramref name="delay"/> seconds (e.g. after the happy face for a perfect drink).
+        /// <paramref name="footer"/> is a small line under every sentence (their order, the coins), still showing after
+        /// the last one. Returns the seconds it takes.
+        /// </summary>
+        float Speak(int seat, string line, Color color, float delay, string footer = null)
+        {
+            var c = states[seat];
+            line = PlayerWord.Replace(line ?? "", playerName);
+            StopTalking(c);
+            c.cues.Clear();
+            c.talkColor = color;
+            c.talkFooter = footer;
+            float t = 0f;
+            var tags = new List<(int at, Expression mood)>();
+            var moods = new List<(float at, Expression mood)>();
+            foreach (var sentence in Sentences(line))
+            {
+                tags.Clear();
+                string text = FaceExpressions.TakeTags(sentence, tags);
+                if (Letters(text) == 0) { foreach (var g in tags) moods.Add((t, g.mood)); continue; }   // a tag on its own
+                float seconds = SentenceSeconds(text);
+                int length = Mathf.Max(1, Letters(text));
+                foreach (var g in tags) moods.Add((t + seconds * 0.8f * Mathf.Clamp01(VisibleLength(text, g.at) / (float)length), g.mood));
+                c.talk.Add((text, seconds));
+                t += seconds;
+            }
+            if (c.talk.Count == 0 && !string.IsNullOrEmpty(footer)) { c.talk.Add(("", SentenceSeconds(footer))); t = c.talk[0].seconds; }
+            for (int k = 0; k < moods.Count; k++)
+            {
+                float at = Mathf.Max(delay, moods[k].at);
+                float end = k + 1 < moods.Count ? Mathf.Max(delay, moods[k + 1].at) : Mathf.Max(t, at + StoryMoodSeconds * 0.5f);
+                c.cues.Add((Time.time + at, moods[k].mood, Mathf.Max(1.2f, end - at)));
+            }
+            c.talkNext = 0f;
+            PlayTalk();
+            PlayCues();
+            return t;
+        }
+
+        static void StopTalking(SeatState c)
+        {
+            if (c.Voice) c.Voice.Stop();
+            c.talk.Clear();
+            c.talkEnds = 0f;
+            c.talkCurrent = null;
+        }
+
+        /// <summary>Shows each customer's next sentence when the one before has had its time.</summary>
+        void PlayTalk()
+        {
+            for (int p = 0; p < party.Count; p++)
+            {
+                var c = states[party[p]];
+                if (c.talk.Count == 0 || Time.time < c.talkNext) continue;
+                var (text, seconds) = c.talk[0];
+                c.talk.RemoveAt(0);
+                bool last = c.talk.Count == 0;
+                string footer = string.IsNullOrEmpty(c.talkFooter) ? "" : $"<size=72%>{c.talkFooter}</size>";
+                string shown = text.Length == 0 ? footer : footer.Length == 0 ? text : text + "\n" + footer;
+                // the last sentence stays a little longer; the one before it stays up until the next replaces it
+                Say(party[p], shown, c.talkColor, last ? seconds + 1.5f : seconds + 0.5f);
+                c.talkCurrent = text;
+                if (text.Length > 0 && c.Voice) c.Voice.Say(text);
+                c.talkNext = Time.time + seconds;
+                c.talkEnds = Time.time + seconds;
+            }
+        }
+
+        /// <summary>How many characters a reader has seen at index <paramref name="upTo"/> of rich text (markup doesn't count).</summary>
+        static int VisibleLength(string text, int upTo) => Regex.Replace(text.Substring(0, Mathf.Clamp(upTo, 0, text.Length)), "<[^>]*>", "").Length;
+
+        /// <summary>Hands a drink to whoever it suits best. See <see cref="TryServe(ServedDrink, int, out string)"/>.</summary>
+        public bool TryServe(ServedDrink drink, out string summary) => TryServe(drink, -1, out summary);
+
+        /// <summary>
+        /// Hands a drink over and says how it went. <paramref name="slot"/> -1 (the middle coaster) gives it to the open
+        /// order it matches best (fewest penalty points); 0 or 1 (a side coaster) to the customer sitting there (or, with nobody there, as for -1). On a
+        /// choice visit it counts as the answer it's closest to. When <see cref="PayRules.Accepts"/> allows the penalty
+        /// count, the customer takes it and pays (less for each penalty); otherwise they refuse it and keep waiting.
+        /// </summary>
+        public bool TryServe(ServedDrink drink, int slot, out string summary)
+        {
+            if (slot >= 0 && !party.Any(i => states[i].Slot == slot)) slot = -1;   // nobody sits there: whoever it suits
+            int best = -1, option = 0, penalties = int.MaxValue;
             for (int i = 0; i < states.Count; i++)
             {
-                if (states[i].Order == null) continue;
-                int p = Finishing.Penalties(states[i].Order, drink);
-                if (p < penalties) { penalties = p; best = i; }
+                var s = states[i];
+                if (s.Order == null) continue;
+                if (slot >= 0 && !(party.Contains(i) && s.Slot == slot)) continue;
+                for (int k = 0; k < s.orders.Count; k++)
+                {
+                    int p = Finishing.Penalties(s.orders[k], drink);
+                    if (p < penalties) { penalties = p; best = i; option = k; }
+                }
             }
-            if (best < 0) { summary = "Nobody's waiting for a drink"; return false; }
+            if (best < 0) { summary = slot >= 0 ? "Nobody's waiting at this spot" : "Nobody's waiting for a drink"; return false; }
 
             var c = states[best];
-            var miss = Finishing.Check(c.Order, drink);
-            string detail = miss == Mismatch.None ? "" : Explain(c.Order, drink, miss);
-            string what = string.IsNullOrEmpty(detail) ? "" : "\n<size=80%>" + detail + "</size>";
+            var order = c.orders[option];
+            var story = c.Visit != null && c.Script != null ? c.Visit : null;
+            var miss = Finishing.Check(order, drink);
+            string detail = miss == Mismatch.None ? "" : Explain(order, drink, miss);
+            string what = string.IsNullOrEmpty(detail) ? "" : "\n<size=75%>" + detail + "</size>";
             string points = penalties == 1 ? "1 penalty" : $"{penalties} penalties";
             if (pay.Accepts(penalties))
             {
-                int coins = pay.Pay(c.Order.Tip, penalties) + TipBonus;
+                int coins = pay.Pay(order.Tip, penalties) + TipBonus;
                 ServedCount++;
                 DayServed++;
                 Money += coins;
                 DayCoins += coins;
-                var story = c.Profile.story;
-                string line = c.StoryIndex < story.Length ? story[c.StoryIndex++] : c.Profile.storyDone;
-                line = FaceExpressions.TakeTag(line, out var mood);
-                // A perfect drink gets the happy face; "close enough" gets no reaction. Then the story line's mood, if tagged.
-                if (penalties == 0 && mood.HasValue) FaceThen(best, Expression.Happy, 2f, mood.Value, StoryMoodSeconds);
-                else if (penalties == 0) Face(best, Expression.Happy, 3f);
-                else if (mood.HasValue) Face(best, mood.Value, StoryMoodSeconds);
-                string reaction = penalties == 0
-                    ? $"{Pick(c.Profile.thanks)} +{coins}{GameVisuals.CoinIcon}"
-                    : $"Close enough — I'll take it. +{coins}{GameVisuals.CoinIcon} <size=80%>({points})</size>";
-                Say(best, reaction + what + "\n<size=85%>" + line + "</size>", GameVisuals.Good, 10f);
-                c.Order = null;
-                if (best == Current && Phase == Visit.AtBar) { Phase = Visit.Served; phaseUntil = Time.time + leaveDelay; }
+                string coinLine = $"+{coins}{GameVisuals.CoinIcon}" + (penalties > 0 ? $" ({points})" : "");
+
+                string line;
+                if (story != null)
+                {
+                    string mistake = penalties > 0 ? c.Script.Mistakes[Mathf.Min(penalties, 2) - 1] ?? "Close enough, I'll take it." : null;
+                    string after = AfterLine(c, option);
+                    line = (mistake != null ? $"<i>{mistake}</i>\n" : "") + after;
+                }
+                else
+                {
+                    var tale = c.Profile.story;
+                    string next = c.StoryIndex < tale.Length ? tale[c.StoryIndex++] : c.Profile.storyDone;
+                    line = (penalties == 0 ? Pick(c.Profile.thanks) : "Close enough, I'll take it.") + "\n" + next;
+                }
+                // A perfect drink gets the happy face first; "close enough" gets no reaction. Then the line's moods.
+                if (penalties == 0) Face(best, Expression.Happy, 2f);
+                Speak(best, line, GameVisuals.Good, penalties == 0 ? 2f : 0f, coinLine + (detail.Length > 0 ? " " + detail : ""));
+                ClearOrder(c);
                 ShowTicket(best);
+                FinishIfAllServed();
                 summary = penalties == 0
                     ? $"{c.DisplayName} loved it! +{coins}{GameVisuals.CoinIcon}"
                     : $"{c.DisplayName} took it: +{coins}{GameVisuals.CoinIcon} ({points})\n<size=75%>{detail}</size>";
@@ -540,12 +1041,54 @@ namespace MoonlitTails.Gameplay
             }
 
             c.Missed = true;
+            string no = story != null && c.Script.Mistakes[2] != null ? c.Script.Mistakes[2] : Pick(c.Profile.wrong);
+            Speak(best, no, GameVisuals.Bad, 0f, $"{points}: {detail}" + (string.IsNullOrEmpty(c.OrderLine) ? "" : "\n" + c.OrderLine));
+            c.cues.Clear();
             Face(best, Expression.Confused, 3f);   // polite: a puzzled tilt and a question mark
-            Say(best, Pick(c.Profile.wrong) + $"\n<size=80%>{points}: {detail}</size>", GameVisuals.Bad, 8f);
             ShowTicket(best);
             summary = $"{c.DisplayName} refused it ({points})\n<size=75%>{detail}</size>";
             return false;
         }
+
+        /// <summary>What a scripted customer says after the drink they took (and, on a choice visit, records their answer).</summary>
+        string AfterLine(SeatState c, int option)
+        {
+            var v = c.Visit;
+            if (v.Options.Count > 0)
+            {
+                var o = v.Options[Mathf.Clamp(option, 0, v.Options.Count - 1)];
+                if (v.IsChoice && !string.IsNullOrEmpty(o.Label)) answers[c.Script.Name] = o.Label;
+                return string.IsNullOrEmpty(o.After) ? Pick(c.Profile.thanks) : o.After;
+            }
+            // their usual, on the gift visit: the closing line if they got the gift (and gave that answer before)
+            bool closes = !string.IsNullOrEmpty(v.Closing) && (!v.HasGift || c.GotGift)
+                          && (string.IsNullOrEmpty(v.ClosingIf) || string.Equals(StoryAnswer(c.Script.Name), v.ClosingIf, StringComparison.OrdinalIgnoreCase));
+            return closes ? v.Closing : Pick(c.Profile.thanks);
+        }
+
+        /// <summary>Once everyone at the bar has their drink, they stay for their lines, then leave.</summary>
+        void FinishIfAllServed()
+        {
+            if (Phase != Visit.AtBar && Phase != Visit.WalkingIn) return;
+            float longest = leaveDelay;
+            foreach (int i in party)
+            {
+                var c = states[i];
+                if (!c.Arrived || c.Order != null) return;
+                longest = Mathf.Max(longest, c.cues.Count > 0 ? c.cues[c.cues.Count - 1].at + c.cues[c.cues.Count - 1].seconds - Time.time : 0f);
+            }
+            float reading = 0f;
+            foreach (int i in party)
+            {
+                var c = states[i];
+                float left = c.talkEnds - Time.time;
+                foreach (var t in c.talk) left += t.seconds;
+                reading = Mathf.Max(reading, left + 1f);
+            }
+            Phase = Visit.Served;
+            phaseUntil = Time.time + Mathf.Max(longest, reading);
+        }
+
 
         static string Explain(DrinkOrder o, ServedDrink d, Mismatch m)
         {
@@ -563,6 +1106,6 @@ namespace MoonlitTails.Gameplay
             return "(" + string.Join(", ", bits) + ")";
         }
 
-        string Pick(string[] lines) => lines.Length == 0 ? "" : lines[rng.Next(lines.Length)];
+        string Pick(string[] lines) => lines == null || lines.Length == 0 ? "" : lines[rng.Next(lines.Length)];
     }
 }

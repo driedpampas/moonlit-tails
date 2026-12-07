@@ -17,6 +17,8 @@ namespace MoonlitTails.Gameplay
         [TextArea] public string[] wrong = { "That's not what I ordered." };
         [Tooltip("Said after every story line has been told.")]
         [TextArea] public string storyDone = "Thanks!";
+        [Tooltip("Their gibberish voice: made up from nothing, one blip per syllable (see CustomerVoice).")]
+        public VoiceSettings voice = new VoiceSettings();
 
         /// <summary>A profile made at runtime (destroy it when done), for a seat that has none.</summary>
         public static CustomerProfile Fallback(string displayName)

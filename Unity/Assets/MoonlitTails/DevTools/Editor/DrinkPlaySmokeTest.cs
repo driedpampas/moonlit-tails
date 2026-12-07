@@ -191,7 +191,8 @@ namespace MoonlitTails.EditorTools
                     Place(highball, work - right);
                     Place(rocks, work - right * 2f);
                     Expect(shaker.IsEmpty && cup.IsEmpty && highball.IsEmpty, "containers start empty");
-                    Expect(game.Seats.Count == 5, "five customers");
+                    Expect(game.Seats.Count == 4, "four customers");
+                    StoryChecks(game);
                     var rig = GameObject.Find("XR Origin Hands (XR Rig)");
                     var lh = rig ? rig.transform.Find("Camera Offset/Left Controller/Left Controller Hand Visual") : null;
                     var rh = rig ? rig.transform.Find("Camera Offset/Right Controller/Right Controller Hand Visual") : null;
@@ -268,11 +269,13 @@ namespace MoonlitTails.EditorTools
                 (3f, "customer at the bar", () =>
                 {
                     first = game.Current;
+                    var ord = first >= 0 ? game.Seats[first].Order : null;
                     Expect(first >= 0 && game.Phase == DrinkGame.Visit.AtBar && game.Seats[first].Order != null, "a customer walked in and ordered");
                     Expect(game.Seats.Count(c => c.Body.gameObject.activeSelf) == 1, "only the customer in the bar is switched on");
-                    var ord = game.Seats[first].Order;
+                    Expect(game.Seats[first].DisplayName == "Ember" && ord.Name == "Caramel Cola" && game.Seats[first].Visit?.Number == 1,
+                        $"Day 1 opens with Ember's first visit, ordering a Caramel Cola (got {game.Seats[first].DisplayName}, {ord.Name})");
                     Expect(!string.IsNullOrEmpty(ord.Name) && Recipes.All.Any(r => r.Name == ord.Name), "the customer ordered a named drink from the catalogue");
-                    Expect(game.DayNumber == 1 && first == 0, "Day 1 starts with its first customer");
+                    Expect(game.DayNumber == 1, "Day 1 starts with its first customer");
                     Expect(Recipes.All.Any(r => r.Name == ord.Name && r.Day == 1), "on Day 1 they order a Day 1 drink");
                     var cat = UnityEngine.Object.FindFirstObjectByType<DrinkCatalogue>();
                     Expect(cat != null, "the Drink Catalogue board is in the scene");
@@ -310,7 +313,7 @@ namespace MoonlitTails.EditorTools
                     Expect(game.ServedCount == before + 1, "a correct drink is accepted");
                     Expect(game.Money == coins + tip, "a perfect drink pays the whole tip");
                     Expect(highball.IsEmpty && !highball.Cold && highball.Garnish == null, "the served glass is emptied and sent home");
-                    Expect(game.Seats[first].Order == null && game.Seats[first].StoryIndex == 1, "the customer tells the next story line");
+                    Expect(game.Seats[first].Order == null && game.Seats[first].Bubble.Showing, "the customer says their after-drink line");
                     Expect(game.Phase == DrinkGame.Visit.Served, "the served customer gets ready to leave");
                 }),
                 (0.2f, "stir cup: whiskey", () => { Place(whiskey, away); TipOver(whiskey, cup); }),
@@ -344,10 +347,12 @@ namespace MoonlitTails.EditorTools
                     Expect(!rocks.TryAdjust(new Taste(1, 0, 0), out _), "a third point is refused");
                     Expect(rocks.FinalStats == new Taste(2, 1, 1), "adjusted stats");
                 }),
-                (15f, "next customer", () =>
+                WaitFor(0.5f, "next customer", () => game.Current >= 0 && game.Current != first && game.Phase == DrinkGame.Visit.AtBar, 45f,
+                    "the next customer came in and ordered"),
+                (0.1f, "check next customer", () =>
                 {
                     Expect(!game.Seats[first].Body.gameObject.activeSelf, "the served customer walked out");
-                    Expect(game.Current >= 0 && game.Current != first && game.Phase == DrinkGame.Visit.AtBar, "the next customer came in and ordered");
+                    Expect(game.Seats[game.Current].DisplayName == "Sabre" && game.CurrentOrder?.Name == "Cola Lantern", "Sabre comes in second and asks for a Cola Lantern");
                 }),
                 (0.1f, "wrong serve", () =>
                 {
@@ -398,7 +403,7 @@ namespace MoonlitTails.EditorTools
                     Expect(Vector3.Angle(rocks.UpWorld, Vector3.up) < 1f, "the snapped glass stands upright");
                     Expect(off.magnitude < 0.005f && Mathf.Abs(lift) < 0.005f, "the snapped glass stands in the middle of the coaster");
                     Expect(!station.TrySnap(highball), "a second glass doesn't snap onto a taken coaster");
-                    Place(highball, serve + new Vector3(0.5f, 0.12f, 0f));
+                    Place(highball, serve + new Vector3(0.25f, 0.12f, 0.2f));   // clear of the middle and the side coasters
                     Expect(!station.InReach(highball), "a glass let go farther away doesn't snap");
                 }),
                 (0.2f, "reset button", () =>
@@ -575,10 +580,14 @@ namespace MoonlitTails.EditorTools
             });
         }
 
-        /// <summary>The pause between days: the bar goes black, the summary, the store (gifts, the tip jar), Next day.</summary>
+        /// <summary>
+        /// The pause between days: the bar goes black, the summary, the store (the scripts' gifts, the tip jar), Next day.
+        /// Then Day 2's choice visit, and Day 4's pair at the bar with their gifts and usual drinks.
+        /// </summary>
         static IEnumerable<(float, string, Action)> DayBreakSteps(DrinkGame game)
         {
             var db = game.DayBreakScreen;
+            var station = game.Station;
             var cam = Camera.main;
             var look = Source(Ingredients.Bourbon).GetComponentInChildren<Renderer>();
             var setMoney = typeof(DrinkGame).GetProperty(nameof(DrinkGame.Money)).GetSetMethod(true);
@@ -622,6 +631,10 @@ namespace MoonlitTails.EditorTools
                 }
                 Expect(game.Money == 500 - spent, $"buying takes the price from the purse ({500 - spent} left, have {game.Money})");
                 Expect(db.Items.Where(i => i.effect == DayBreak.Effect.Gift).All(i => game.GiftWaiting(i.forCustomer)), "each gift is wrapped for its customer");
+                var giftNames = db.Items.Where(i => i.effect == DayBreak.Effect.Gift).Select(i => $"{i.name} {i.price} for {game.Seats[i.forCustomer].DisplayName}").ToList();
+                Expect(giftNames.Count == 4 && giftNames.Contains("Pack of marshmallows 20 for Cloudy") && giftNames.Contains("Golden bell 40 for Vex")
+                       && giftNames.Contains("Guitar pin 20 for Sabre") && giftNames.Contains("Spirit paper talisman 35 for Ember"),
+                       $"the store sells the four gifts from the scripts ({string.Join(", ", giftNames)})");
                 Expect(game.TipBonus == bonus && bonus > 0, $"the tip jar adds {bonus} coins a drink");
                 for (int i = 0; i < db.Items.Count; i++) Pressed(db.BuyButton(i));
                 Expect(game.Money == 500 - spent, "a wrapped gift or the tip jar can't be bought twice");
@@ -640,20 +653,106 @@ namespace MoonlitTails.EditorTools
             });
             yield return WaitFor(0.5f, "day 2: first customer", () => game.Phase == DrinkGame.Visit.AtBar && game.CurrentOrder != null, 30f,
                 "Day 2's first customer walks in and orders");
-            yield return (0.1f, "gift and tip jar", () =>
+            yield return (0.1f, "choice visit", () =>
             {
                 if (game.CurrentOrder == null) return;
-                var seat = game.Seats[game.Current];
+                int i = game.Current;
+                var seat = game.Seats[i];
+                var names = seat.Orders.Select(o => o.Name).ToList();
+                Expect(seat.DisplayName == "Cloudy" && seat.Visit?.IsChoice == true && names.SequenceEqual(new[] { "Dark Citrus", "Cola Quake" }),
+                    $"Day 2 starts with Cloudy's choice visit: Dark Citrus or Cola Quake (got {seat.DisplayName}: {string.Join(", ", names)})");
+                Expect(game.Party.Count == 1 && seat.Slot == -1, "alone, she sits in the middle");
+                Expect(game.GiftWaiting(i) && seat.GiftsReceived == 0, "her gift waits for her gift visit");
                 int tip = game.CurrentOrder.Tip;
-                Expect(seat.GiftsReceived == 1 && !game.GiftWaiting(game.Current), $"{seat.DisplayName} gets their gift on their next visit");
-                Expect(seat.Face && seat.Face.Current == Expression.Sparkle, "...with sparkling eyes");
-                Expect(tip >= 2 * game.Pay.minTip && tip % 2 == 0, $"...and tips double for it ({tip})");
+                Expect(tip >= game.Pay.minTip && tip <= game.Pay.maxTip, "no double tip before the gift visit");
                 int coins = game.Money;
-                game.SetOrder(game.Current, new DrinkOrder { Target = new Taste(1, 1, 1), Method = PrepMethod.Mixed, GlassVariant = "Highball", Tip = 10, Hint = "test" });
-                bool ok = game.TryServe(new ServedDrink { Stats = new Taste(1, 1, 1), Method = PrepMethod.Mixed, GlassVariant = "Highball" }, out _);
-                Expect(ok && game.Money == coins + 10 + bonus, $"the tip jar adds its coins to every drink ({game.Money - coins} for a 10 tip)");
+                bool ok = game.TryServe(Make("Cola Quake"), out _);
+                Expect(ok && game.Money == coins + tip + bonus, $"the tip jar adds its coins to every drink ({game.Money - coins} for a {tip} tip)");
+                Expect(game.StoryAnswer("Cloudy") == "Sweet", $"serving the Cola Quake answers Sweet (got {game.StoryAnswer("Cloudy")})");
                 Expect(seat.Face.Current == Expression.Happy, "a perfect drink gets the happy face");
+                Expect(seat.Bubble.Showing, "...and she says the Sweet answer's line");
             });
+            // skip ahead to Day 4, when Cloudy and Vex come in together for their gifts
+            for (int day = 3; day <= 4; day++)
+            {
+                int d = day;
+                yield return (0.2f, $"end day {d - 1}", () => game.EndDayNow());
+                yield return (fade, $"day break {d - 1}", () => Pressed(db.NextDayButton));
+                yield return (fade, $"day {d}", () => Expect(game.DayNumber == d, $"Day {d} starts"));
+            }
+            yield return WaitFor(0.5f, "day 4: the pair", () => game.Party.Count == 2 && game.Party.All(i => game.Seats[i].Order != null), 40f,
+                "on Day 4 Cloudy and Vex walk in together and both order");
+            yield return (0.1f, "side by side", () =>
+            {
+                if (game.Party.Count != 2) return;
+                var a = game.Seats[game.Party[0]];
+                var b = game.Seats[game.Party[1]];
+                Expect(a.DisplayName == "Cloudy" && b.DisplayName == "Vex" && a.Slot == 0 && b.Slot == 1, "Cloudy sits on the left, Vex on the right");
+                Expect(a.Ticket && b.Ticket && a.Ticket != b.Ticket, "each has their own ticket");
+                Expect(Vector3.Distance(a.Body.position, b.Body.position) > 0.9f, "they stand side by side, apart");
+                Expect(station.SideSpot(0) && station.SideSpot(1), "there's a coaster in front of each");
+                foreach (var stool in new[] { "ENV_Stool_L", "ENV_Stool_R" })
+                {
+                    var st = GameObject.Find(stool);
+                    if (!st) continue;
+                    var sb = st.GetComponentsInChildren<Renderer>().Select(r => r.bounds).Aggregate((x, y) => { x.Encapsulate(y); return x; });
+                    Vector2 Flat(Vector3 v) => new Vector2(v.x, v.z);
+                    Expect(Vector2.Distance(Flat(a.Body.position), Flat(sb.center)) > sb.extents.x + 0.15f && Vector2.Distance(Flat(b.Body.position), Flat(sb.center)) > sb.extents.x + 0.15f,
+                        $"neither stands inside {stool}");
+                }
+                Expect(a.Voice && b.Voice, "both have a voice");
+                Expect(a.GotGift && b.GotGift && a.GiftsReceived == 1 && !game.GiftWaiting(game.Party[0]), "both get the gifts bought on Day 1");
+                Expect(a.Order?.Name == "Cozy Cup" && b.Order?.Name == "Golden Standard", "on the gift visit they order their usual drinks");
+                Expect(a.Order.Tip >= 2 * game.Pay.minTip && a.Order.Tip % 2 == 0, $"...and tip double for the gift ({a.Order.Tip})");
+                int coins = game.Money;
+                bool wrongSide = game.TryServe(Make("Golden Standard"), 0, out _);
+                Expect(!wrongSide || game.Seats[game.Party[1]].Order != null, "a drink on Cloudy's coaster goes to Cloudy, not Vex");
+                bool okVex = game.TryServe(Make("Golden Standard"), 1, out _);
+                Expect(okVex && b.Order == null, "Vex's usual on his coaster goes to him");
+                Expect(b.Bubble.Showing && game.StoryAnswer("Vex") != "Sweet", "Vex never chose (his Day 2 was skipped), so no Sweet closing line");
+                bool okCloudy = a.Order == null || game.TryServe(Make("Cozy Cup"), -1, out _);
+                Expect(okCloudy && a.Order == null, "the middle coaster gives Cloudy her usual (the best match)");
+                Expect(game.Phase == DrinkGame.Visit.Served, "once both are served they get ready to leave");
+            });
+        }
+
+        /// <summary>A perfect serve of a catalogue drink.</summary>
+        static ServedDrink Make(string recipe)
+        {
+            var r = Recipes.All.First(x => x.Name == recipe);
+            return new ServedDrink { Stats = r.Stats, Method = r.Method, GlassVariant = r.GlassVariant, Cold = r.Cold, Color = r.Color };
+        }
+
+        /// <summary>The story files: read without problems, the right days, mood tags anywhere in a line.</summary>
+        static void StoryChecks(DrinkGame game)
+        {
+            Expect(game.HasStory && game.Scripts.Count == 4 && game.StoryDays == 5, $"the four story scripts are read ({game.Scripts.Count} scripts, {game.StoryDays} days)");
+            Expect(game.StoryProblems.Count == 0, "the story files have no problems: " + string.Join("; ", game.StoryProblems));
+            var problems = new List<string>();
+            var schedule = StorySchedule.Build(game.Scripts, problems);
+            string Day(int d) => string.Join(" | ", schedule.Days[d].Select(g => string.Join(" & ", g.Select(e => $"{e.Script.Name}{e.Visit + 1}"))));
+            Expect(Day(0) == "Ember1 | Sabre1 | Cloudy1 & Vex1", "Day 1: Ember, Sabre, then Cloudy and Vex together (" + Day(0) + ")");
+            Expect(Day(1) == "Cloudy2 | Vex2" && Day(2) == "Ember2 | Sabre2" && Day(3) == "Cloudy3 & Vex3 | Ember3" && Day(4) == "Sabre3",
+                $"Days 2 to 5 follow the scripts ({Day(1)} / {Day(2)} / {Day(3)} / {Day(4)})");
+            var vex = game.Scripts.First(x => x.Name == "Vex");
+            Expect(vex.Usual?.Name == "Golden Standard" && vex.Visits[2].ClosingIf == "Sweet" && vex.Visits[2].GiftPrice == 40, "Vex: usual drink, Sweet closing line, gift price");
+            Expect(vex.Visits[1].Options.Select(o => o.Label + ":" + o.Recipe.Name).SequenceEqual(new[] { "Bitter:Orange Tonic", "Sweet:Orchard Caramel" }), "Vex's choice: Bitter or Sweet");
+            var ember = game.Scripts.First(x => x.Name == "Ember");
+            Expect(ember.Mistakes.All(m => !string.IsNullOrEmpty(m)), "Ember has her mistake lines");
+            var allLines = game.Scripts.SelectMany(x => x.Visits.SelectMany(v => new[] { v.Before, v.GiftBought, v.GiftDeclined, v.Closing }
+                .Concat(v.Options.Select(o => o.After)))).Where(l => !string.IsNullOrEmpty(l)).ToList();
+            var bubbles = allLines.SelectMany(DrinkGame.Sentences).Select(b => System.Text.RegularExpressions.Regex.Replace(b, @"<[^>]*>|\[[^\]]*\]", "").Trim()).ToList();
+            int longest = bubbles.Max(b => b.Length);
+            Expect(longest <= 110, $"every bubble is a sentence or so, never a wall of text (longest {longest} letters: \"{bubbles.First(b => b.Length == longest)}\")");
+            var emberBubbles = DrinkGame.Sentences("[happy] Hayo, my name's Ember, and I'm the only spirit caster in town! [sparkle] I'm currently working on a spell. Isn't that awesome!? Anyway, I'd like something simple, yet sweet.");
+            Expect(emberBubbles.Count == 3, $"a long line plays as several bubbles, short sentences paired ({string.Join(" | ", emberBubbles)})");
+            Expect(DrinkGame.SentenceSeconds("Precisely!") < DrinkGame.SentenceSeconds("One shall not lower the bar simply because others are too afraid to reach it."), "a longer sentence shows longer");
+            var tags = new List<(int at, Expression mood)>();
+            string line = FaceExpressions.TakeTags("Hello! [shy] May I sit? [sad] Oh. [note] ok", tags);
+            Expect(line == "Hello! May I sit? Oh. [note] ok" && tags.Count == 2 && tags[0].mood == Expression.Shy && tags[1].mood == Expression.Wince,
+                $"mood tags come out of the middle of a line, [sad] is the wince ({line})");
+            Expect(FaceExpressions.TryParseTag("surprised", out var e1) && e1 == Expression.Shocked && FaceExpressions.TryParseTag("shock", out var e2) && e2 == Expression.Shocked,
+                "[shock] and [surprised] are the shocked face");
         }
 
         static IEnumerable<(float, string, Action)> SpoonCircles(DrinkContainer cup)

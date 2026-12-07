@@ -27,6 +27,8 @@ namespace VRCharacters
         public float tiltDegrees = 14f;
         [Tooltip("Seconds an expression shows when Show is called without a time.")]
         public float defaultSeconds = 2.5f;
+        [Tooltip("An eye the hair hides: no expression sprite is drawn over it. -1 none, 0 the eye on the viewer's left, 1 the one on the right.")]
+        public int coveredEye = -1;
 
         [Header("Baked by Find eyes")]
         public Transform head;
@@ -84,7 +86,7 @@ namespace VRCharacters
 
         /// <summary>
         /// Reads a mood tag at the start of a line, like "[shy] Thanks for asking." Returns the line without the tag;
-        /// <paramref name="tag"/> is the expression it names (any <see cref="Expression"/>, case and - _ ignored), or null.
+        /// <paramref name="tag"/> is the expression it names (see <see cref="TryParseTag"/>), or null.
         /// </summary>
         public static string TakeTag(string line, out Expression? tag)
         {
@@ -94,10 +96,56 @@ namespace VRCharacters
             if (!t.StartsWith("[")) return line;
             int close = t.IndexOf(']');
             if (close < 0) return line;
-            string name = t.Substring(1, close - 1).Replace("-", "").Replace("_", "").Replace(" ", "");
-            if (!System.Enum.TryParse(name, true, out Expression e)) return line;
+            if (!TryParseTag(t.Substring(1, close - 1), out var e)) return line;
             tag = e;
             return t.Substring(close + 1).TrimStart();
+        }
+
+        /// <summary>
+        /// Takes every mood tag out of a line, wherever it is ("Hello! [shy] May I sit here?"). Each tag found is added
+        /// to <paramref name="tags"/> with where it was in the returned text (a character index), so the faces can play
+        /// in order while the line shows. Brackets that aren't a mood are left in the text.
+        /// </summary>
+        public static string TakeTags(string line, List<(int at, Expression mood)> tags)
+        {
+            if (string.IsNullOrEmpty(line) || line.IndexOf('[') < 0) return line;
+            var sb = new System.Text.StringBuilder(line.Length);
+            int i = 0;
+            while (i < line.Length)
+            {
+                int open = line.IndexOf('[', i);
+                int close = open < 0 ? -1 : line.IndexOf(']', open);
+                if (close < 0) { sb.Append(line, i, line.Length - i); break; }
+                sb.Append(line, i, open - i);
+                if (TryParseTag(line.Substring(open + 1, close - open - 1), out var e))
+                {
+                    // one space between the words either side of the tag
+                    while (sb.Length > 0 && sb[sb.Length - 1] == ' ') sb.Length--;
+                    if (sb.Length > 0) sb.Append(' ');
+                    tags?.Add((sb.Length, e));
+                    i = close + 1;
+                    while (i < line.Length && line[i] == ' ') i++;
+                }
+                else { sb.Append(line, open, close + 1 - open); i = close + 1; }
+            }
+            return sb.ToString().Trim();
+        }
+
+        /// <summary>
+        /// A mood tag's expression: any <see cref="Expression"/> name (case, spaces, - and _ ignored), or one of the
+        /// story writers' words: sad (the &gt; &lt; wince), shock, surprise and surprised (shocked).
+        /// </summary>
+        public static bool TryParseTag(string name, out Expression e)
+        {
+            e = Expression.Neutral;
+            if (string.IsNullOrEmpty(name)) return false;
+            name = name.Replace("-", "").Replace("_", "").Replace(" ", "").ToLowerInvariant();
+            switch (name)
+            {
+                case "sad": e = Expression.Wince; return true;
+                case "shock": case "surprise": case "surprised": e = Expression.Shocked; return true;
+            }
+            return System.Enum.TryParse(name, true, out e) && System.Enum.IsDefined(typeof(Expression), e) && !char.IsDigit(name[0]);
         }
 
         /// <summary>Back to the normal eyes.</summary>
@@ -165,6 +213,7 @@ namespace VRCharacters
                     case Expression.Shy: cell = Cell.Shy; break;
                     case Expression.Wince: cell = Cell.Wince; break;
                 }
+                if (side == coveredEye) cell = null;   // under the hair: drawn over it, it would float on top
                 f.gameObject.SetActive(cell.HasValue);
                 if (!cell.HasValue) continue;
                 f.sharedMesh = Quad(cell.Value, mirror);

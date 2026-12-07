@@ -15,8 +15,9 @@ namespace MoonlitTails.Gameplay
     /// with the coins you've earned) or <b>Next day</b> (the bar fades back in and the next day's first customer comes).
     /// Nothing happens in the bar until the player picks Next day.
     ///
-    /// A gift is for one customer: on their next visit they thank you and tip double for that drink. The tip jar adds
-    /// coins to every drink served from then on. What's for sale is the Items list below.
+    /// A gift is for one customer: on their gift visit (their next visit, without a story) they thank you and tip double
+    /// for that drink. The tip jar adds coins to every drink served from then on. What's for sale is the Items list
+    /// below, plus the gifts from the story files (see <see cref="UseGifts"/>).
     ///
     /// The panel is the prefab <c>Prefabs/UI/DayBreakPanel.prefab</c>; its buttons are the same poke buttons as the
     /// serve panel's. The Drink Game opens it (its Day Break field).
@@ -327,20 +328,36 @@ namespace MoonlitTails.Gameplay
                 {
                     Stock.Wrapped => "<size=80%>Wrapped</size>",
                     Stock.Owned => "<size=80%>Owned</size>",
+                    Stock.TooLate => "<color=#BFBFBF><size=70%>Too late</size></color>",
                     Stock.TooDear => "<color=#FF9A8F><size=80%>Need more</size></color>",
                     _ => "Buy",
                 };
             }
         }
 
-        enum Stock { ForSale, TooDear, Wrapped, Owned }
+        enum Stock { ForSale, TooDear, Wrapped, Owned, TooLate }
 
         Stock State(int i)
         {
             var item = items[i];
             if (item.effect == Effect.TipJar && bought.Contains(i)) return Stock.Owned;
             if (item.effect == Effect.Gift && game.GiftWaiting(item.forCustomer)) return Stock.Wrapped;
+            if (item.effect == Effect.Gift && game.GiftTooLate(item.forCustomer)) return Stock.TooLate;
             return game.Money < item.price ? Stock.TooDear : Stock.ForSale;
+        }
+
+        /// <summary>
+        /// Puts these gifts on sale in place of the gifts set in the Inspector (other items, like the tip jar, stay).
+        /// The Drink Game calls it at the start with the gifts from the story files. Only as many items as there are
+        /// rows on the store page show.
+        /// </summary>
+        public void UseGifts(IEnumerable<Item> gifts)
+        {
+            var kept = items.Where(it => it.effect != Effect.Gift).ToList();
+            items = gifts.Concat(kept).ToList();
+            bought.Clear();
+            if (items.Count > rows.Count)
+                Debug.LogWarning($"[Moonlit] {name}: {items.Count} things for sale but only {rows.Count} rows in the store; the rest don't show", this);
         }
 
         /// <summary>Buys item <paramref name="i"/> if it's for sale and affordable. True if it was bought.</summary>

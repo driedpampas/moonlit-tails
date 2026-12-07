@@ -113,11 +113,16 @@ Each quest is answered with the next drink you serve after the question. Its hig
 
 ### In the game right now
 
-The scene has five **placeholder** customers, with made-up lines in their profile assets (`Assets/MoonlitTails/Data/Customers`): Kintsu, "Fox" (model `Character03`), "Guest" (model `Character02`), "Skunk" (model `Character04`) and "Wolf" (model `Character05`). They come in one at a time in each day's configured order (Days 1–5 on `Drink Game`). They'll be replaced by the characters above. Until then:
+The four characters are in the bar and follow their story scripts (`Assets/MoonlitTails/Resources/Story/`, see [Story scripts](DRINK_GAME.md#story-scripts)) over five days: three visits each, a choice on the second, and a gift and their usual drink on the third.
 
-- Which 3D model belongs to which character isn't decided yet.
-- Each day all five customers visit once and order one of that day's named drinks from the 99-drink catalogue (no drink twice in a day, with a day-summary card between days), though drinks and placeholder dialogue aren't tied to the four character sheets above yet.
-- Save/load, scripted character dialogue, gifts/quests, audio, and a debug day-select menu aren't built yet: an accepted drink pays coins and plays the customer's next placeholder story line.
+| Character | Model | Comes in on |
+|---|---|---|
+| Cloudy | `Kintsu` | Day 1 (with Vex), Day 2, Day 4 (with Vex) |
+| Ember | `Character02` | Day 1, Day 3, Day 4 |
+| Sabre | `Character03` | Day 1, Day 3, Day 5 |
+| Vex | `Character01` | Day 1 (with Cloudy), Day 2, Day 4 (with Cloudy) |
+
+Their profile assets (`Assets/MoonlitTails/Data/Customers`) hold their hello, goodbye and refusal from the sheets, used after the story (from Day 6 every character comes in once a day and orders a random drink). `Character04` and `Character05` are no longer in the bar; their prefabs are still in `Characters/`. Save/load and a debug day-select menu aren't built yet.
 
 ## Their drinks
 

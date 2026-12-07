@@ -10,20 +10,27 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d1ad2b472319a818b8931a861dd5a52f, type: 3}
-  m_Name: Fox
+  m_Name: Sabre
   m_EditorClassIdentifier: MoonlitTails.Runtime::MoonlitTails.Gameplay.CustomerProfile
-  displayName: Fox
+  displayName: Sabre
   greetings:
-  - Yo, bartender. Make it count.
-  - Back again. Don't go easy on me.
-  story:
-  - Band practice ran late. Our drummer quit. Again.
-  - Found a new drummer. She plays like a thunderstorm in a teacup.
-  - We've got a gig on Friday. You should come. Bring the good glasses.
+  - Hit me up with something good.
+  story: []
   thanks:
-  - Now that's a drink.
-  - Respect.
+  - I'll catch you later, rockstar.
   wrong:
-  - Nah, that's not it.
-  - Close, but no encore.
-  storyDone: Alright, that's my set. Later.
+  - Man, this doesn't hit the same.
+  storyDone: I'll catch you later, rockstar.
+  voice:
+    pitch: 165
+    formantShift: 0.9
+    syllableSeconds: 0.078
+    pitchRange: 1.4
+    jitter: 0.35
+    bounce: 0
+    vibrato: 0
+    breathiness: 0.2
+    brightness: 0.62
+    pauseScale: 1.1
+    endFall: 1.7
+    volume: 0.5

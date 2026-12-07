@@ -35,6 +35,8 @@ namespace MoonlitTails.Gameplay
         public bool nearestOnly;
         /// <summary>Is the label showing right now (near a hand, or always)?</summary>
         public bool Showing => content && content.gameObject.activeSelf;
+        /// <summary>Seconds until the flashed message goes away (0 when none is showing).</summary>
+        public float MessageSecondsLeft => messageUntil > 0 ? Mathf.Max(0f, messageUntil - Time.time) : 0f;
 
         float messageUntil;
         bool backdropFits;
