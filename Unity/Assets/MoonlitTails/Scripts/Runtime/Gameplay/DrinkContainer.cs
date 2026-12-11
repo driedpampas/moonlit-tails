@@ -38,6 +38,10 @@ namespace MoonlitTails.Gameplay
         [SerializeField] float showNearHand = -1f;   // -1 = default: 0.2 m for glasses, 0.4 m for the vessels (you pour into them from above)
         [Tooltip("A vessel that has to be closed with its cap (a Container Cap) before it can be shaken.")]
         [SerializeField] bool needsCap;
+        [Tooltip("The liquid's outline, bottom to top: (radius, height) in metres from the model's origin (its bottom centre), " +
+                 "just inside the wall from the inner floor to just under the rim. Values come from LIQUID_SHAPES in " +
+                 "Art/Bar/moonlit_kit.py. Empty = a plain cylinder inside the bounds.")]
+        [SerializeField] Vector2[] liquidShape;
 
         // mixing vessels
         readonly List<Liquid> parts = new List<Liquid>();
@@ -94,7 +98,13 @@ namespace MoonlitTails.Gameplay
             liquidRoot = new GameObject("Liquid").transform;
             liquidRoot.SetParent(transform, false);
             liquidRoot.localRotation = Quaternion.FromToRotation(Vector3.up, upAxis);
-            liquidRoot.localPosition = bounds.center;
+            if (liquidShape == null || liquidShape.Length < 2)
+            {
+                // no outline set: a cylinder inside the bounds, measured from their bottom centre
+                liquidRoot.localPosition = bounds.center - upAxis * HalfHeight;
+                float r = GameVisuals.Radius(bounds, upAxis) * 0.78f;
+                liquidShape = new[] { new Vector2(r, HalfHeight * 0.1f), new Vector2(r, HalfHeight * 1.72f) };
+            }
 
             Label = FloatingLabel.Create(transform, OpeningWorld.y - transform.position.y + 0.05f, IsGlass ? 0.22f : 0.26f);
             Label.showNearHand = showNearHand >= 0f ? showNearHand : IsGlass ? 0.2f : 0.4f;
@@ -510,23 +520,24 @@ namespace MoonlitTails.Gameplay
 
         void RebuildLiquid()
         {
-            float half = HalfHeight * 0.9f;
-            float radius = GameVisuals.Radius(bounds, upAxis) * 0.78f;
-            float usable = half * 2f * 0.9f;
-            float y = -half;
+            float floor = liquidShape[0].y, depth = liquidShape[liquidShape.Length - 1].y - floor;
+            float y = floor;
             int used = 0;
 
             void Add(float units, Color c)
             {
-                float h = usable * units / Capacity;
+                float top = y + depth * units / Capacity;
                 if (used == liquidBits.Count)
-                    liquidBits.Add(GameVisuals.Spawn<MeshRenderer>("Liquid", liquidRoot));
-                var cyl = liquidBits[used++];
-                cyl.sharedMaterial = GameVisuals.Flat(c);
-                cyl.transform.localScale = new Vector3(radius * 2f, h * 0.5f, radius * 2f);
-                cyl.transform.localPosition = new Vector3(0, y + h * 0.5f, 0);
-                if (!cyl.gameObject.activeSelf) cyl.gameObject.SetActive(true);
-                y += h;
+                {
+                    var bit = GameVisuals.Spawn<MeshRenderer>("Liquid", liquidRoot);
+                    bit.GetComponent<MeshFilter>().sharedMesh = new Mesh { name = "Liquid" };
+                    liquidBits.Add(bit);
+                }
+                var piece = liquidBits[used++];
+                piece.sharedMaterial = GameVisuals.Flat(c);
+                ShapeLiquid(piece.GetComponent<MeshFilter>().sharedMesh, y, top);
+                if (!piece.gameObject.activeSelf) piece.gameObject.SetActive(true);
+                y = top;
             }
 
             if (IsGlass)
@@ -545,12 +556,68 @@ namespace MoonlitTails.Gameplay
 
             if (IsGlass && Cold && !iceBits)
             {
-                // the Ice prefab is three cubes sized for a glass of radius 1
+                // the Ice prefab is three cubes sized for a glass of radius 1; they float in the top part
+                float iceY = floor + depth * 0.7f;
                 iceBits = GameVisuals.Spawn<GameObject>("Ice", liquidRoot);
-                iceBits.transform.localPosition = new Vector3(0, half * 0.55f, 0);
-                iceBits.transform.localScale = Vector3.one * radius;
+                iceBits.transform.localPosition = new Vector3(0, iceY, 0);
+                iceBits.transform.localScale = Vector3.one * (LiquidRadius(iceY) * 0.9f);
             }
             if (iceBits && iceBits.activeSelf != Cold) iceBits.SetActive(Cold);
+        }
+
+        const int LiquidSides = 16;
+        static readonly List<Vector3> shapeVerts = new List<Vector3>();
+        static readonly List<int> shapeTris = new List<int>();
+
+        /// <summary>Fills <paramref name="mesh"/> with the liquid between two heights: rings that follow the outline, capped top and bottom.</summary>
+        void ShapeLiquid(Mesh mesh, float bottom, float top)
+        {
+            shapeVerts.Clear();
+            shapeTris.Clear();
+            shapeVerts.Add(new Vector3(0, bottom, 0));
+            AddRing(bottom);
+            foreach (var p in liquidShape) if (p.y > bottom && p.y < top) AddRing(p.y);
+            AddRing(top);
+            shapeVerts.Add(new Vector3(0, top, 0));
+
+            int rings = (shapeVerts.Count - 2) / LiquidSides, centreTop = shapeVerts.Count - 1, lastRing = 1 + (rings - 1) * LiquidSides;
+            for (int i = 0; i < LiquidSides; i++)
+            {
+                int j = (i + 1) % LiquidSides;
+                Tri(0, 1 + i, 1 + j);   // bottom, facing down
+                for (int r = 0; r + 1 < rings; r++)
+                {
+                    int a = 1 + r * LiquidSides, b = a + LiquidSides;
+                    Tri(a + i, b + i, b + j);
+                    Tri(a + i, b + j, a + j);
+                }
+                Tri(centreTop, lastRing + j, lastRing + i);   // top, facing up
+            }
+            mesh.Clear();
+            mesh.SetVertices(shapeVerts);
+            mesh.SetTriangles(shapeTris, 0);
+            mesh.RecalculateBounds();
+        }
+
+        void AddRing(float y)
+        {
+            float r = LiquidRadius(y);
+            for (int i = 0; i < LiquidSides; i++)
+            {
+                float a = i * 2f * Mathf.PI / LiquidSides;
+                shapeVerts.Add(new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r));
+            }
+        }
+
+        static void Tri(int a, int b, int c) { shapeTris.Add(a); shapeTris.Add(b); shapeTris.Add(c); }
+
+        /// <summary>The liquid's radius at a height, a little inside the outline so its corners stay within the glass's flat facets.</summary>
+        float LiquidRadius(float y)
+        {
+            int i = 1;
+            while (i < liquidShape.Length - 1 && liquidShape[i].y < y) i++;
+            Vector2 a = liquidShape[i - 1], b = liquidShape[i];
+            return Mathf.Lerp(a.x, b.x, Mathf.InverseLerp(a.y, b.y, y)) * 0.96f;
         }
     }
 }

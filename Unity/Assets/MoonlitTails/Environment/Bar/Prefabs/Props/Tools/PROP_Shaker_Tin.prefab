@@ -292,3 +292,6 @@ MonoBehaviour:
   length: 5
   showWithin: -1
   needsCap: 1
+  liquidShape:
+  - {x: 0.0395, y: 0.0085}
+  - {x: 0.0455, y: 0.158}

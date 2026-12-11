@@ -419,7 +419,9 @@ for (cx, cy), kind in zip(cells, ["Lemon", "Lime", "Orange", "Cherry", "Mint", "
     for n in range(3):
         p = (cx + random.uniform(-0.025, 0.025), cy + (n - 1) * 0.05, TOP + 0.02 + n * 0.004)
         if kind in CIT:
-            o = MB().cyl(0.026, 0.008, (0, 0, -0.004), CIT[kind], 16).cyl(0.021, 0.0085, (0, 0, -0.004), WHITE, 16) \
+            # rind ring + flesh disc meeting edge to edge (two stacked cylinders' faces z-fought)
+            o = MB().lathe([(0.021, -0.004), (0.026, -0.004), (0.026, 0.004), (0.021, 0.004)], (0, 0, 0), CIT[kind], 16) \
+                .lathe([(0, -0.004), (0.021, -0.004), (0.021, 0.004), (0, 0.004)], (0, 0, 0), WHITE, 16) \
                 .finish("PROP_Garnish_%s_%02d" % (kind, n + 1), C_PROP, p, (PI / 2 - 0.4, 0, random.uniform(0, 3)))
         elif kind == "Cherry":
             MB().sphere(0.016, (0, 0, 0.016), RED, 12, 8).cyl(0.0015, 0.04, (0, 0, 0.03), LEAF_D, 5, rot=(0.3, 0, 0)) \
@@ -484,16 +486,10 @@ for k, (x, liq, cap) in enumerate(((-0.55, "Orange", ORANGE), (-0.2, "Pink", PIN
     MB().cyl(0.01, 0.01, (0, 0, 0), STEEL, 8).box((0.012, 0.02, 0.05), (0, 0, 0.035), cap, 0.005, 1) \
         .finish("PROP_DispenserLever_%s" % liq, C_PROP, (x, -1.06, TOPB + 0.27))
     marker("MK_DispenserPour_%s" % liq, (x, -1.06, TOPB + 0.005), size=0.05)
-b = MB()   # blender machine
-b.lathe([(0, 0), (0.08, 0), (0.085, 0.02), (0.075, 0.13), (0, 0.13)], (0, 0, 0), WHITE, 6, rot=(0, 0, PI / 6))
-b.cyl(0.02, 0.012, (0.0, 0.07, 0.07), TEAL, 10, rot=(-PI / 2, 0, 0))
-b.cyl(0.015, 0.012, (0.045, 0.06, 0.06), PINK, 10, rot=(-PI / 2, 0, 0.4))
-b.finish("ENV_Blender_Base", C_BAR, (0.75, -1.2, TOPB))
-MB().lathe(BLENDER_JAR_PROFILE, (0, 0, 0), GLASS, 20) \
-    .lathe([(0, 0.24), (0.09, 0.24), (0.09, 0.27), (0.03, 0.28), (0, 0.29)], (0, 0, 0), TEAL, 20) \
-    .box((0.03, 0.05, 0.12), (0.095, 0, 0.13), GLASS, 0.01, 1) \
-    .finish("PROP_Blender_Jar", C_PROP, (0.75, -1.2, TOPB + 0.13))
-marker("MK_BlenderSocket", (0.75, -1.2, TOPB + 0.13))
+# the Stir Cup: a mixing glass on the counter (named after the blender jar it replaced, so the Unity model keeps its IDs)
+MB().lathe(STIR_CUP_PROFILE, (0, 0, 0), GLASS, 12) \
+    .lathe(STIR_CUP_BAND, (0, 0, 0), TEAL, 12, closed=True) \
+    .finish("PROP_Blender_Jar", C_PROP, (0.75, -1.2, TOPB))
 b = MB()   # fridge under the back counter, glass door facing the player
 b.boxr(0.95, 1.75, -1.02, -0.99, 0.08, 0.86, STEEL, 0.015, 2)
 b.boxr(1.0, 1.7, -1.03, -0.995, 0.13, 0.81, M("M_Glass_Fridge", "#cfefff", 0.05, 0, 0, 0.35))

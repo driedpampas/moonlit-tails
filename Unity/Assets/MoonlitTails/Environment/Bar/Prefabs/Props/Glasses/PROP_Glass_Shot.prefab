@@ -291,3 +291,6 @@ MonoBehaviour:
   variant: Shot
   length: 3
   showWithin: -1
+  liquidShape:
+  - {x: 0.02472, y: 0.01437}
+  - {x: 0.02909, y: 0.07245}

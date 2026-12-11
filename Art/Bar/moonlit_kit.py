@@ -183,7 +183,9 @@ GLASS_PROFILES = {
     'Mug': [(0, 0), (.046, 0), (.048, .006), (.048, .14), (.043, .14), (.041, .014), (0, .014)],
 }
 SHAKER_TIN_PROFILE = [(0, 0), (0.042, 0), (0.044, 0.006), (0.05, 0.16), (0.046, 0.16), (0.04, 0.008), (0, 0.008)]
-BLENDER_JAR_PROFILE = [(0, 0), (0.05, 0), (0.085, 0.24), (0.08, 0.24), (0.046, 0.01), (0, 0.01)]
+# the Stir Cup: a wide mixing glass with a flared lip and a thick base (12 facets), and a teal band near the bottom
+STIR_CUP_PROFILE = [(0, 0), (.06, 0), (.063, .006), (.064, .186), (.068, .2), (.063, .2), (.059, .024), (0, .024)]
+STIR_CUP_BAND = [(.0625, .007), (.0652, .007), (.0652, .021), (.0625, .021)]   # closed ring round the solid base, sunk into the wall
 
 # Liquid volume inside each container: follows the inner wall 0.5 mm inside it, from the inner floor to 2 mm under the rim.
 # Same segment count and start angle as the container, so the facets line up and nothing pokes through.
@@ -197,5 +199,5 @@ LIQUID_SHAPES = {
     'Shot': ([(0, .0125), (.0215, .0125), (.0253, .063), (0, .063)], GS, GLASS_SEGS),
     'Mug': ([(0, .0145), (.0405, .0145), (.0425, .138), (0, .138)], GS, GLASS_SEGS),
     'ShakerTin': ([(0, .0085), (.0395, .0085), (.0455, .158), (0, .158)], 1.0, 20),
-    'BlenderJar': ([(0, .0105), (.0455, .0105), (.079, .238), (0, .238)], 1.0, 20),
+    'StirCup': ([(0, .0245), (.0585, .0245), (.06245, .198), (0, .198)], 1.0, 12),
 }

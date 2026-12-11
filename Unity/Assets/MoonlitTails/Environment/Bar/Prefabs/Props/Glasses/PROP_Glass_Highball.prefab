@@ -291,3 +291,6 @@ MonoBehaviour:
   variant: Highball
   length: 5
   showWithin: -1
+  liquidShape:
+  - {x: 0.03737, y: 0.01667}
+  - {x: 0.03968, y: 0.1702}

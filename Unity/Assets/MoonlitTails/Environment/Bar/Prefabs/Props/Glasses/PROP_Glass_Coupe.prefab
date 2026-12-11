@@ -291,3 +291,8 @@ MonoBehaviour:
   variant: Coupe
   length: 4
   showWithin: -1
+  liquidShape:
+  - {x: 0, y: 0.10177}
+  - {x: 0.02702, y: 0.10407}
+  - {x: 0.05232, y: 0.12017}
+  - {x: 0.06037, y: 0.1426}

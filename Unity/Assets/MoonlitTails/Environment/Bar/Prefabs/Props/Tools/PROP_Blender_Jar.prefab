@@ -291,3 +291,6 @@ MonoBehaviour:
   variant: Stir Cup
   length: 5
   showWithin: -1
+  liquidShape:
+  - {x: 0.0585, y: 0.0245}
+  - {x: 0.06245, y: 0.198}
