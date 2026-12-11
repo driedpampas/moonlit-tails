@@ -422,7 +422,7 @@ namespace MoonlitTails.Gameplay
         public override void Dump()
         {
             if (IsEmpty && !Cold && !Garnish) return;
-            Mishaps.Report(transform.position);
+            Mishaps.Report(transform.position, "spill");
             Clear();
             Label.Flash("Emptied", GameVisuals.Ink, 1.5f);
         }

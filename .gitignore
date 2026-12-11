@@ -54,3 +54,7 @@ Desktop.ini
 Tests/**/bin/
 Tests/**/obj/
 !Tests/**/*.csproj
+
+# Reaction model server settings: holds the gateway key, never commit
+Unity/Assets/MoonlitTails/Resources/Reactions/server.json
+Unity/Assets/MoonlitTails/Resources/Reactions/server.json.meta

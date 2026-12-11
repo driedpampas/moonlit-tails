@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using MoonlitTails.Drinks;
+using MoonlitTails.Gameplay.Reactions;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.XR.Interaction.Toolkit;
@@ -70,6 +71,8 @@ namespace MoonlitTails.Gameplay
             public bool Missed { get; internal set; }
             /// <summary>Waved at (and waved back) this visit.</summary>
             public bool WavedThisVisit { get; internal set; }
+            /// <summary>Said something about a mishap this visit (once is enough).</summary>
+            public bool RemarkedThisVisit { get; internal set; }
             /// <summary>What they said when they ordered, so a wave hello can keep it on screen.</summary>
             internal string OrderLine;   // the small line under each sentence while they wait (their order)
             /// <summary>Gifts they've been given so far.</summary>
@@ -164,6 +167,10 @@ namespace MoonlitTails.Gameplay
         [Tooltip("Waving at a customer: an empty hand raised to head height, swinging side to side. They smile and say hi, once a visit.")]
         [SerializeField] WaveDetector wave = new WaveDetector();
         [SerializeField] string[] waveHellos = { "Hi!", "Oh, hi!", "Hey there!" };
+        [Tooltip("Customers word their reactions (wave, mishaps, drinks outside their story) with the reaction model: live lines from the team's server when it answers, otherwise the lines shipped in Resources/Reactions. Story lines are never replaced.")]
+        [SerializeField] bool useReactionModel = true;
+        [Tooltip("Chance a customer says something about a spill or a dropped prop (once a visit). They always make a face.")]
+        [Range(0f, 1f)] [SerializeField] float mishapRemarkChance = 0.6f;
         [SerializeField] IceScoop iceScoop;
         [Tooltip("Pressing it puts every prop back where it started.")]
         [SerializeField] XRBaseInteractable resetButton;
@@ -238,6 +245,7 @@ namespace MoonlitTails.Gameplay
         void Start()
         {
             rng = new System.Random();
+            if (useReactionModel) ReactionService.Ensure();   // loads the shipped lines and looks for the server early
             glasses = FindObjectsByType<DrinkContainer>(FindObjectsSortMode.None).Where(c => c.IsGlass && !string.IsNullOrEmpty(c.variant))
                 .GroupBy(c => c.variant).Select(g => new GlassVariant(g.Key, g.First().length)).OrderBy(g => g.Name).ToList();
             garnishColors = FindObjectsByType<Garnish>(FindObjectsSortMode.None).Where(g => !string.IsNullOrEmpty(g.color))
@@ -545,7 +553,7 @@ namespace MoonlitTails.Gameplay
                 c.Ticket = c.Slot >= 0 && c.Slot < sideBySideTickets.Length && sideBySideTickets[c.Slot]
                     ? TicketLabel(sideBySideTickets[c.Slot]) : TicketLabel(c.TicketSpot);
                 c.Arrived = c.walking = c.outside = c.GotGift = false;
-                c.WavedThisVisit = false;
+                c.WavedThisVisit = c.RemarkedThisVisit = false;
                 c.OrderLine = null;
                 c.cues.Clear();
                 StopTalking(c);
@@ -636,6 +644,7 @@ namespace MoonlitTails.Gameplay
                 hello = $"[sparkle] <color=#FFB3C7>{gift.thanks}</color>";
                 note = $"\n({gift.name}: tip x2 today)";
             }
+            if (useReactionModel) ReactionService.Ensure().Prefetch(c.DisplayName, ReactionTags.LikelyOnVisit);
             c.orders.Add(order);
             c.Order = order;
             c.OrderLine = (string.IsNullOrEmpty(order.Name) ? "" : $"<color=#FFE699>I'd like a <b>{order.Name}</b>.</color>") + note;
@@ -712,11 +721,11 @@ namespace MoonlitTails.Gameplay
             c.WavedThisVisit = true;
             c.cues.Clear();
             Face(seat, Expression.Happy, 2.5f);
-            string hi = waveHellos.Length > 0 ? Pick(waveHellos) : "Hi!";
+            string hi = React(c, "wave") ?? (waveHellos.Length > 0 ? Pick(waveHellos) : "Hi!");
             // the hello goes in front of what they were saying, which then starts again
             if (c.Talking && c.talkCurrent != null) c.talk.Insert(0, (c.talkCurrent, SentenceSeconds(c.talkCurrent)));
             if (!c.Talking) { c.talkColor = GameVisuals.Ink; c.talkFooter = c.OrderLine; }
-            c.talk.Insert(0, (hi, 1.6f));
+            c.talk.Insert(0, (hi, hi.Length > 12 ? SentenceSeconds(hi) : 1.6f));
             c.talkNext = 0f;
             PlayTalk();
         }
@@ -834,10 +843,29 @@ namespace MoonlitTails.Gameplay
         }
 
         /// <summary>Something dropped, spilled or botched: the customers at the bar look shocked.</summary>
-        void OnMishap(Vector3 where)
+        void OnMishap(Vector3 where, string reaction)
         {
             if (Phase != Visit.AtBar && Phase != Visit.Served) return;
             foreach (int i in party) if (states[i].Arrived) Face(i, Expression.Shocked, 2f);
+            if (reaction == null || rng.NextDouble() > mishapRemarkChance) return;
+            // one customer who isn't talking and hasn't remarked yet says something about it
+            foreach (int i in party)
+            {
+                var c = states[i];
+                if (!c.Arrived || c.Talking || c.RemarkedThisVisit) continue;
+                string line = React(c, reaction);
+                if (line == null) return;
+                c.RemarkedThisVisit = true;
+                Speak(i, line, GameVisuals.Ink, 0f, c.OrderLine);
+                return;
+            }
+        }
+
+        /// <summary>The reaction model's line for this customer and event (live or shipped), or null to keep the game's own line.</summary>
+        string React(SeatState c, string tag)
+        {
+            if (!useReactionModel || c?.Profile == null) return null;
+            return ReactionService.Ensure().Line(c.DisplayName, tag);
         }
 
         /// <summary>Shows a line in a customer's speech bubble.</summary>
@@ -1026,7 +1054,8 @@ namespace MoonlitTails.Gameplay
                 {
                     var tale = c.Profile.story;
                     string next = c.StoryIndex < tale.Length ? tale[c.StoryIndex++] : c.Profile.storyDone;
-                    line = (penalties == 0 ? Pick(c.Profile.thanks) : "Close enough, I'll take it.") + "\n" + next;
+                    string reaction = React(c, ReactionTags.ForServe(order, drink, miss, true));
+                    line = (reaction ?? (penalties == 0 ? Pick(c.Profile.thanks) : "Close enough, I'll take it.")) + "\n" + next;
                 }
                 // A perfect drink gets the happy face first; "close enough" gets no reaction. Then the line's moods.
                 if (penalties == 0) Face(best, Expression.Happy, 2f);
@@ -1041,7 +1070,7 @@ namespace MoonlitTails.Gameplay
             }
 
             c.Missed = true;
-            string no = story != null && c.Script.Mistakes[2] != null ? c.Script.Mistakes[2] : Pick(c.Profile.wrong);
+            string no = story != null && c.Script.Mistakes[2] != null ? c.Script.Mistakes[2] : React(c, "refused") ?? Pick(c.Profile.wrong);
             Speak(best, no, GameVisuals.Bad, 0f, $"{points}: {detail}" + (string.IsNullOrEmpty(c.OrderLine) ? "" : "\n" + c.OrderLine));
             c.cues.Clear();
             Face(best, Expression.Confused, 3f);   // polite: a puzzled tilt and a question mark
