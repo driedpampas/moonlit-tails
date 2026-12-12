@@ -83,8 +83,10 @@ namespace MoonlitTails.Gameplay
             public StoryVisit Visit { get; internal set; }
             /// <summary>Story visits played so far.</summary>
             public int VisitsDone { get; internal set; }
-            /// <summary>Where they sit: -1 the middle spot (alone), 0 and 1 the two spots side by side.</summary>
+            /// <summary>Where they sit: -1 the middle spot (alone), 0 and 1 the two spots side by side, 2 the middle spot when three come in.</summary>
             public int Slot { get; internal set; } = -1;
+            /// <summary>Only came in with someone this visit (a story's "Comes in with"): stands at the bar, orders nothing.</summary>
+            public bool Companion { get; internal set; }
             /// <summary>At the bar (done walking in).</summary>
             public bool Arrived { get; internal set; }
             /// <summary>Got their gift on this visit.</summary>
@@ -104,6 +106,8 @@ namespace MoonlitTails.Gameplay
             internal string talkFooter, talkCurrent;
             /// <summary>Talking: a sentence is showing or waiting to show.</summary>
             public bool Talking => talk.Count > 0 || Time.time < talkEnds;
+            /// <summary>The last thing they were told to say, whole (all its sentences).</summary>
+            public string LastLine { get; internal set; }
             /// <summary>The sentence in the bubble now (without the small line under it), or null.</summary>
             public string Saying => Time.time < talkEnds ? talkCurrent : null;
         }
@@ -128,6 +132,9 @@ namespace MoonlitTails.Gameplay
         [SerializeField] Transform[] sideBySideSpots = new Transform[2];
         [Tooltip("The tickets for those two spots.")]
         [SerializeField] Transform[] sideBySideTickets = new Transform[2];
+        [Tooltip("When three come in together: the middle spot between those two (usually the walk path's last point), and its ticket.")]
+        [SerializeField] Transform middleSpot;
+        [SerializeField] Transform middleTicket;
         [Tooltip("Seconds the second of two customers waits before following the first in (and out).")]
         public float followDelay = 1.2f;
         [Tooltip("Metres per second.")]
@@ -162,6 +169,8 @@ namespace MoonlitTails.Gameplay
 
         [Header("Scene")]
         [SerializeField] ServeStation serve;
+        [Tooltip("The shelf under the recipe board where bought gifts wait: the player puts one on a coaster and rings the bell to give it. Empty = gifts are given by themselves when their customer arrives.")]
+        [SerializeField] GiftShelf giftShelf;
         [Tooltip("Where the player stands (MK_PlayerStart).")]
         [SerializeField] Transform playerSpot;
         [Tooltip("Waving at a customer: an empty hand raised to head height, swinging side to side. They smile and say hi, once a visit.")]
@@ -207,6 +216,7 @@ namespace MoonlitTails.Gameplay
         public DrinkOrder CurrentOrder => Current >= 0 ? states[Current].Order : null;
         public Visit Phase { get; private set; }
         public ServeStation Station => serve;
+        public GiftShelf Shelf => giftShelf;
         public Transform PlayerSpot => playerSpot;
         public WaveDetector Wave => wave;
         public IceScoop IceScoop => iceScoop;
@@ -235,7 +245,8 @@ namespace MoonlitTails.Gameplay
         int lastCustomer = -1, dayIndex, visitIndex;
         float phaseUntil;
         readonly HashSet<string> orderedToday = new HashSet<string>();
-        readonly Dictionary<int, (string name, string thanks)> gifts = new Dictionary<int, (string, string)>();
+        readonly Dictionary<int, (string name, string thanks, string key)> gifts = new Dictionary<int, (string, string, string)>();
+        readonly Dictionary<int, (string name, string key)> shelfView = new Dictionary<int, (string, string)>();
         readonly Dictionary<Transform, FloatingLabel> ticketLabels = new Dictionary<Transform, FloatingLabel>();
         FloatingLabel dayCard;
 
@@ -275,6 +286,7 @@ namespace MoonlitTails.Gameplay
                 if (ordersEnabled) seat.body.gameObject.SetActive(false);   // away until it's their turn
             }
             foreach (var t in sideBySideTickets) TicketLabel(t);
+            TicketLabel(middleTicket);
 
             LoadStory();
             if (!HasStory)
@@ -349,7 +361,7 @@ namespace MoonlitTails.Gameplay
                 list.Add(new DayBreak.Item
                 {
                     name = g.Gift, price = g.GiftPrice, effect = DayBreak.Effect.Gift, forCustomer = i,
-                    description = "they'll tip double on that visit", thanks = g.GiftBought,
+                    description = "", thanks = g.GiftBought, model = GiftModels.KeyFor(g.Gift, g.GiftModel),
                 });
             }
             return list;
@@ -429,6 +441,12 @@ namespace MoonlitTails.Gameplay
                 foreach (var group in schedule.Days[dayIndex])
                 {
                     var g = group.Select(e => (states.FindIndex(c => c.Script == e.Script), e.Visit)).Where(e => e.Item1 >= 0).ToList();
+                    // people who only come in with them: after those who order, while there's room at the bar
+                    foreach (var name in group.SelectMany(e => e.Data.Companions))
+                    {
+                        int seat = states.FindIndex(c => string.Equals(c.DisplayName, name, StringComparison.OrdinalIgnoreCase));
+                        if (seat >= 0 && g.Count < StorySchedule.MaxTogether && !g.Any(e => e.Item1 == seat)) g.Add((seat, CompanionVisit));
+                    }
                     if (g.Count > 0) todaysGroups.Add(g);
                 }
                 if (todaysGroups.Count > 0) return;
@@ -471,6 +489,8 @@ namespace MoonlitTails.Gameplay
                 ShowTicket(i);
                 c.Body.gameObject.SetActive(false);
                 if (c.Visit != null) c.VisitsDone++;
+                c.Visit = null;
+                c.Companion = false;
             }
             party.Clear();
             visitIndex = todaysGroups.Count;
@@ -503,9 +523,71 @@ namespace MoonlitTails.Gameplay
         /// A gift for a customer: on their gift visit (with a story; otherwise their next visit) they say
         /// <paramref name="thanks"/> and tip double for that drink.
         /// </summary>
-        public void WrapGift(int seat, string giftName, string thanks)
+        public void WrapGift(int seat, string giftName, string thanks, string model = null)
         {
-            if (seat >= 0 && seat < states.Count) gifts[seat] = (giftName, thanks);
+            if (seat >= 0 && seat < states.Count) gifts[seat] = (giftName, thanks, GiftModels.KeyFor(giftName, model));
+        }
+
+        /// <summary>Puts the gifts bought (and not given) on the shelf, and drops the ones whose visit has gone by.</summary>
+        public void RefreshGiftShelf()
+        {
+            // gone with them: their gift visit has been, or its day has passed (a day ended early)
+            foreach (int seat in gifts.Keys.Where(k => GiftTooLate(k) || (GiftDay(k) > 0 && GiftDay(k) < DayNumber)).ToList()) gifts.Remove(seat);
+            if (!giftShelf) return;
+            shelfView.Clear();
+            foreach (var kv in gifts) shelfView[kv.Key] = (kv.Value.name, kv.Value.key);
+            giftShelf.Sync(shelfView);
+        }
+
+        /// <summary>The note under a customer's order while their gift waits on the shelf.</summary>
+        const string ShelfNote = "\n<color=#FFB3C7><size=80%>Their gift is on the shelf behind you</size></color>";
+
+        /// <summary>
+        /// A gift put on a coaster and handed over with the bell. <paramref name="slot"/> is the coaster's, as for
+        /// <see cref="TryServe(ServedDrink, int, out string)"/>; the middle coaster gives it to the one it's for, if they're
+        /// at the bar. If it's theirs they take it (their "buys it" line, and double tips this visit); otherwise they say
+        /// their "Wrong gift" line and it goes back to the shelf. True if it was taken.
+        /// </summary>
+        public bool TryGiveGift(GiftItem gift, int slot, out string summary)
+        {
+            int target = GiftTarget(gift, slot);
+            if (target < 0) { summary = "Nobody's here to give it to"; if (gift) gift.SendHome(); return false; }
+            var c = states[target];
+            if (gift && target == gift.ForSeat && gifts.TryGetValue(target, out var g))
+            {
+                gifts.Remove(target);
+                c.GiftsReceived++;
+                c.GotGift = true;
+                foreach (var o in c.orders) o.Tip *= 2;
+                c.OrderLine = (c.OrderLine ?? "").Replace(ShelfNote, "");
+                if (c.orders.Count > 0) c.OrderLine += $"\n({g.name}: tip x2 today)";
+                string thanks = string.IsNullOrEmpty(g.thanks) ? "[sparkle] Thank you!" : g.thanks;
+                Face(target, Expression.Happy, 2.5f);
+                float talking = Speak(target, $"<color=#FFB3C7>{thanks}</color>", GameVisuals.Ink, 0f, c.OrderLine);
+                if (Phase == Visit.Served) phaseUntil = Mathf.Max(phaseUntil, Time.time + talking + 1f);
+                ShowTicket(target);
+                if (giftShelf) giftShelf.Remove(target); else Destroy(gift.gameObject);
+                summary = $"{c.DisplayName} loved the gift!";
+                return true;
+            }
+            string no = c.Script?.WrongGift ?? "Hm? I don't think this one's for me.";
+            Face(target, Expression.Confused, 3f);
+            float said = Speak(target, no, GameVisuals.Bad, 0f, c.OrderLine);
+            if (Phase == Visit.Served) phaseUntil = Mathf.Max(phaseUntil, Time.time + said + 1f);
+            if (gift) gift.SendHome();
+            summary = $"That gift isn't {c.DisplayName}'s";
+            return false;
+        }
+
+        /// <summary>Who gets a gift put on this coaster: whoever sits there; on the middle coaster the one it's for (if here), else whoever sits in the middle.</summary>
+        int GiftTarget(GiftItem gift, int slot)
+        {
+            var here = party.Where(i => states[i].Arrived && states[i].Body.gameObject.activeSelf).ToList();
+            if (here.Count == 0) return -1;
+            if (slot >= 0) foreach (int i in here) if (states[i].Slot == slot) return i;
+            if (gift && here.Contains(gift.ForSeat)) return gift.ForSeat;
+            foreach (int i in here) if (states[i].Slot == -1 || states[i].Slot == 2) return i;
+            return here[0];
         }
 
         public void AddTipBonus(int coins) => TipBonus += Mathf.Max(0, coins);
@@ -519,12 +601,44 @@ namespace MoonlitTails.Gameplay
             visitIndex = 0;
             DayCoins = DayServed = 0;
             orderedToday.Clear();
+            RefreshGiftShelf();
             PlanDay();
             Phase = Visit.Away;
             phaseUntil = Time.time + nextCustomerDelay;
         }
 
         // ------------------------------------------------------------------ a visit
+        /// <summary>In a day's group: this one only comes in with the others and orders nothing.</summary>
+        const int CompanionVisit = -2;
+
+        /// <summary>
+        /// The spot at the bar for each of <paramref name="count"/> customers coming in together (-1: the middle, alone).
+        /// Two take the side spots; three take left, middle and right, and when only one of them orders, they get the middle.
+        /// </summary>
+        int[] Slots(int count, int ordering)
+        {
+            var none = Enumerable.Repeat(-1, count).ToArray();
+            bool sides = sideBySideSpots.Length >= 2 && sideBySideSpots[0] && sideBySideSpots[1];
+            if (count == 2 && sides) return new[] { 0, 1 };
+            if (count == 3 && sides && middleSpot) return ordering == 1 ? new[] { 2, 0, 1 } : new[] { 0, 2, 1 };
+            return none;
+        }
+
+        Transform SpotFor(int slot) => slot == 2 ? middleSpot : slot >= 0 && slot < sideBySideSpots.Length ? sideBySideSpots[slot] : null;
+        Transform TicketFor(int slot) => slot == 2 ? middleTicket : slot >= 0 && slot < sideBySideTickets.Length ? sideBySideTickets[slot] : null;
+
+        /// <summary>The day (from 1) of this customer's gift visit in the story, or -1 (no story or no gift).</summary>
+        public int GiftDay(int seat)
+        {
+            if (!HasStory || seat < 0 || seat >= states.Count || states[seat].Script == null) return -1;
+            var script = states[seat].Script;
+            int giftVisit = script.Visits.FindIndex(v => v.HasGift);
+            if (giftVisit < 0) return -1;
+            for (int d = 0; d < schedule.Days.Count; d++)
+                if (schedule.Days[d].Any(g => g.Any(e => e.Script == script && e.Visit == giftVisit))) return d + 1;
+            return -1;
+        }
+
         void ComeIn()
         {
             List<(int seat, int visit)> group;
@@ -542,16 +656,16 @@ namespace MoonlitTails.Gameplay
             }
 
             party.Clear();
-            bool sideBySide = group.Count > 1 && sideBySideSpots.Length >= group.Count && sideBySideSpots.Take(group.Count).All(t => t);
+            var slots = Slots(group.Count, group.Count(g => g.visit != CompanionVisit));
             for (int k = 0; k < group.Count; k++)
             {
                 int i = group[k].seat;
                 var c = states[i];
-                lastCustomer = i;
+                c.Companion = group[k].visit == CompanionVisit;
+                if (!c.Companion) lastCustomer = i;
                 c.Visit = group[k].visit >= 0 && c.Script != null && group[k].visit < c.Script.Visits.Count ? c.Script.Visits[group[k].visit] : null;
-                c.Slot = sideBySide ? k : -1;
-                c.Ticket = c.Slot >= 0 && c.Slot < sideBySideTickets.Length && sideBySideTickets[c.Slot]
-                    ? TicketLabel(sideBySideTickets[c.Slot]) : TicketLabel(c.TicketSpot);
+                c.Slot = slots[k];
+                c.Ticket = TicketFor(c.Slot) ? TicketLabel(TicketFor(c.Slot)) : TicketLabel(c.TicketSpot);
                 c.Arrived = c.walking = c.outside = c.GotGift = false;
                 c.WavedThisVisit = c.RemarkedThisVisit = false;
                 c.OrderLine = null;
@@ -570,7 +684,7 @@ namespace MoonlitTails.Gameplay
 
         /// <summary>The walk path's point <paramref name="i"/> for this customer: the last one is their spot at the bar.</summary>
         Vector3 PathPoint(SeatState c, int i)
-            => i == walkPath.Length - 1 && c.Slot >= 0 ? sideBySideSpots[c.Slot].position : walkPath[i].position;
+            => i == walkPath.Length - 1 && SpotFor(c.Slot) ? SpotFor(c.Slot).position : walkPath[i].position;
 
         void WalkIn()
         {
@@ -579,7 +693,12 @@ namespace MoonlitTails.Gameplay
                 var c = states[i];
                 if (c.Arrived || Time.time < c.startAt) continue;
                 if (!c.Body.gameObject.activeSelf) c.Body.gameObject.SetActive(true);
-                if (Walk(c, +1)) { c.Arrived = true; Order(i); }
+                if (!Walk(c, +1)) continue;
+                c.Arrived = true;
+                if (!c.Companion) { Order(i); continue; }
+                if (playerSpot) c.Body.rotation = Quaternion.LookRotation(Flat(playerSpot.position - c.Body.position));
+                if (Phase == Visit.WalkingIn) Phase = Visit.AtBar;
+                FinishIfAllServed();   // they may come in after the others are already served
             }
         }
 
@@ -660,7 +779,8 @@ namespace MoonlitTails.Gameplay
             string note = "";
             if (v.HasGift)
             {
-                if (gifts.TryGetValue(seat, out var gift))
+                if (giftShelf && gifts.ContainsKey(seat)) note = ShelfNote;   // the player hands it over (TryGiveGift)
+                else if (gifts.TryGetValue(seat, out var gift))
                 {
                     gifts.Remove(seat);
                     c.GiftsReceived++;
@@ -753,8 +873,10 @@ namespace MoonlitTails.Gameplay
                 StopTalking(c);
                 if (c.Visit != null) c.VisitsDone++;
                 c.Visit = null;
+                c.Companion = false;
             }
             party.Clear();
+            RefreshGiftShelf();   // a gift that wasn't given on its visit goes away with them
             Phase = Visit.Away;
             phaseUntil = Time.time + nextCustomerDelay;
             if (todaysGroups.Count > 0 && ++visitIndex >= todaysGroups.Count) EndDay();
@@ -938,6 +1060,7 @@ namespace MoonlitTails.Gameplay
         {
             var c = states[seat];
             line = PlayerWord.Replace(line ?? "", playerName);
+            c.LastLine = line;
             StopTalking(c);
             c.cues.Clear();
             c.talkColor = color;

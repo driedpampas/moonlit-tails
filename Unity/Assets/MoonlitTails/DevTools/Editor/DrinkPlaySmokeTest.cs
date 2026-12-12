@@ -191,7 +191,7 @@ namespace MoonlitTails.EditorTools
                     Place(highball, work - right);
                     Place(rocks, work - right * 2f);
                     Expect(shaker.IsEmpty && cup.IsEmpty && highball.IsEmpty, "containers start empty");
-                    Expect(game.Seats.Count == 4, "four customers");
+                    Expect(game.Seats.Count == 10, $"ten customers ({game.Seats.Count})");
                     StoryChecks(game);
                     var rig = GameObject.Find("XR Origin Hands (XR Rig)");
                     var lh = rig ? rig.transform.Find("Camera Offset/Left Controller/Left Controller Hand Visual") : null;
@@ -353,6 +353,11 @@ namespace MoonlitTails.EditorTools
                 {
                     Expect(!game.Seats[first].Body.gameObject.activeSelf, "the served customer walked out");
                     Expect(game.Seats[game.Current].DisplayName == "Sabre" && game.CurrentOrder?.Name == "Cola Lantern", "Sabre comes in second and asks for a Cola Lantern");
+                    var band = game.Party.Select(i => game.Seats[i]).ToList();
+                    Expect(band.Count == 3 && band.Count(c => c.Companion) == 2 && band.Where(c => c.Companion).All(c => c.Order == null),
+                        $"Razor and Sniper come in with her and stand at the bar without ordering ({string.Join(", ", band.Select(c => c.DisplayName + (c.Companion ? " (with her)" : "")))})");
+                    Expect(game.Seats[game.Current].Slot == 2 && band.Where(c => c.Companion).Select(c => c.Slot).OrderBy(x => x).SequenceEqual(new[] { 0, 1 }),
+                        "Sabre, who orders, stands in the middle with her bandmates either side");
                 }),
                 (0.1f, "wrong serve", () =>
                 {
@@ -700,27 +705,22 @@ namespace MoonlitTails.EditorTools
                     $"the panel floats in front of the player ({toPanel.magnitude:F2} m away)");
                 Expect(Pressed(db.StoreButton) && db.Current == DayBreak.Page.Store, "Go to the store opens the store");
             });
-            yield return (0.2f, "store: buying", () =>
+            yield return (0.2f, "store: Day 1", () =>
             {
                 setMoney.Invoke(game, new object[] { 5 });
-                Expect(!Pressed(db.BuyButton(0)) || (game.Money == 5 && !game.GiftWaiting(db.Items[0].forCustomer)), "nothing is bought without enough coins");
+                var tonight = db.Shown.Select(i => db.Items[i]).ToList();
+                Expect(tonight.Count == 1 && tonight[0].effect == DayBreak.Effect.TipJar,
+                    $"after Day 1 no gift is on sale yet: gifts show the evening before their visit ({string.Join(", ", tonight.Select(t => t.name))})");
+                int jar = db.Shown[0];
+                Expect(!Pressed(db.BuyButton(jar)) || game.Money == 5, "nothing is bought without enough coins");
                 setMoney.Invoke(game, new object[] { 500 });
-                for (int i = 0; i < db.Items.Count; i++)
-                {
-                    var item = db.Items[i];
-                    Expect(Pressed(db.BuyButton(i)), $"{item.name} has a Buy button");
-                    spent += item.price;
-                    if (item.effect == DayBreak.Effect.TipJar) bonus += item.tipBonus;
-                }
+                Expect(Pressed(db.BuyButton(jar)), "the tip jar has a Buy button");
+                spent += db.Items[jar].price;
+                bonus += db.Items[jar].tipBonus;
                 Expect(game.Money == 500 - spent, $"buying takes the price from the purse ({500 - spent} left, have {game.Money})");
-                Expect(db.Items.Where(i => i.effect == DayBreak.Effect.Gift).All(i => game.GiftWaiting(i.forCustomer)), "each gift is wrapped for its customer");
-                var giftNames = db.Items.Where(i => i.effect == DayBreak.Effect.Gift).Select(i => $"{i.name} {i.price} for {game.Seats[i.forCustomer].DisplayName}").ToList();
-                Expect(giftNames.Count == 4 && giftNames.Contains("Pack of marshmallows 20 for Cloudy") && giftNames.Contains("Golden bell 40 for Vex")
-                       && giftNames.Contains("Guitar pin 20 for Sabre") && giftNames.Contains("Spirit paper talisman 35 for Ember"),
-                       $"the store sells the four gifts from the scripts ({string.Join(", ", giftNames)})");
                 Expect(game.TipBonus == bonus && bonus > 0, $"the tip jar adds {bonus} coins a drink");
-                for (int i = 0; i < db.Items.Count; i++) Pressed(db.BuyButton(i));
-                Expect(game.Money == 500 - spent, "a wrapped gift or the tip jar can't be bought twice");
+                Pressed(db.BuyButton(jar));
+                Expect(game.Money == 500 - spent, "the tip jar can't be bought twice");
                 Expect(Pressed(db.BackButton) && db.Current == DayBreak.Page.Summary, "Back goes back to the summary");
             });
             yield return (0.5f, "next day", () =>
@@ -736,33 +736,59 @@ namespace MoonlitTails.EditorTools
             });
             yield return WaitFor(0.5f, "day 2: first customer", () => game.Phase == DrinkGame.Visit.AtBar && game.CurrentOrder != null, 30f,
                 "Day 2's first customer walks in and orders");
+            yield return (0.1f, "apollo", () =>
+            {
+                if (game.CurrentOrder == null) return;
+                var seat = game.Seats[game.Current];
+                Expect(seat.DisplayName == "Apollo" && game.CurrentOrder.Name == "Apple Sky" && game.Party.Count == 1 && seat.Slot == -1,
+                    $"Day 2 opens with Apollo alone in the middle, asking for an Apple Sky (got {seat.DisplayName}: {game.CurrentOrder.Name})");
+                int tip = game.CurrentOrder.Tip, coins = game.Money;
+                Expect(game.TryServe(Make("Apple Sky"), out _) && game.Money == coins + tip + bonus, $"the tip jar adds its coins to every drink ({game.Money - coins} for a {tip} tip)");
+                Expect(seat.Face.Current == Expression.Happy && seat.Bubble.Showing, "a perfect drink gets the happy face and his line");
+            });
+            yield return (0.2f, "end day 2", () => game.EndDayNow());
+            yield return (fade, "day break 2", () => Pressed(db.NextDayButton));
+            yield return (fade, "day 3", () => Expect(game.DayNumber == 3, "Day 3 starts"));
+            yield return WaitFor(0.5f, "day 3: razor", () => game.Phase == DrinkGame.Visit.AtBar && game.CurrentOrder != null, 30f,
+                "Day 3's first customer walks in and orders");
             yield return (0.1f, "choice visit", () =>
             {
                 if (game.CurrentOrder == null) return;
-                int i = game.Current;
-                var seat = game.Seats[i];
+                var seat = game.Seats[game.Current];
                 var names = seat.Orders.Select(o => o.Name).ToList();
-                Expect(seat.DisplayName == "Cloudy" && seat.Visit?.IsChoice == true && names.SequenceEqual(new[] { "Dark Citrus", "Cola Quake" }),
-                    $"Day 2 starts with Cloudy's choice visit: Dark Citrus or Cola Quake (got {seat.DisplayName}: {string.Join(", ", names)})");
-                Expect(game.Party.Count == 1 && seat.Slot == -1, "alone, she sits in the middle");
-                Expect(game.GiftWaiting(i) && seat.GiftsReceived == 0, "her gift waits for her gift visit");
-                int tip = game.CurrentOrder.Tip;
-                Expect(tip >= game.Pay.minTip && tip <= game.Pay.maxTip, "no double tip before the gift visit");
-                int coins = game.Money;
-                bool ok = game.TryServe(Make("Cola Quake"), out _);
-                Expect(ok && game.Money == coins + tip + bonus, $"the tip jar adds its coins to every drink ({game.Money - coins} for a {tip} tip)");
-                Expect(game.StoryAnswer("Cloudy") == "Sweet", $"serving the Cola Quake answers Sweet (got {game.StoryAnswer("Cloudy")})");
-                Expect(seat.Face.Current == Expression.Happy, "a perfect drink gets the happy face");
-                Expect(seat.Bubble.Showing, "...and she says the Sweet answer's line");
+                Expect(seat.DisplayName == "Razor" && seat.Visit?.IsChoice == true && names.SequenceEqual(new[] { "Black Tea Circuit", "Caramel Grove" }),
+                    $"Day 3 opens with Razor's choice: Black Tea Circuit or Caramel Grove (got {seat.DisplayName}: {string.Join(", ", names)})");
+                Expect(game.TryServe(Make("Caramel Grove"), out _), "he takes the Caramel Grove");
+                Expect(game.StoryAnswer("Razor") == "Sweet/Smooth", $"serving the Caramel Grove answers Sweet/Smooth (got {game.StoryAnswer("Razor")})");
             });
-            // skip ahead to Day 4, when Cloudy and Vex come in together for their gifts
-            for (int day = 3; day <= 4; day++)
+            yield return (0.2f, "end day 3", () => game.EndDayNow());
+            yield return (fade, "day break 3", () => Expect(Pressed(db.StoreButton) && db.Current == DayBreak.Page.Store, "the store opens"));
+            yield return (0.2f, "store: Day 3", () =>
             {
-                int d = day;
-                yield return (0.2f, $"end day {d - 1}", () => game.EndDayNow());
-                yield return (fade, $"day break {d - 1}", () => Pressed(db.NextDayButton));
-                yield return (fade, $"day {d}", () => Expect(game.DayNumber == d, $"Day {d} starts"));
-            }
+                var gifts = db.Shown.Select(i => db.Items[i]).Where(i => i.effect == DayBreak.Effect.Gift).ToList();
+                var giftNames = gifts.Select(i => $"{i.name} {i.price} for {game.Seats[i.forCustomer].DisplayName}").ToList();
+                Expect(db.Shown.Count <= 6 && giftNames.Count == 5 && giftNames.Contains("Pack of marshmallows 20 for Cloudy") && giftNames.Contains("Golden bell 40 for Vex")
+                       && giftNames.Contains("Spirit paper talisman 35 for Ember") && giftNames.Contains("Silk velvet scarf 55 for Haon") && giftNames.Contains("Shiny star hairclip 40 for Hajun"),
+                       $"the evening before Day 4 the store sells the five Day 4 gifts ({string.Join(", ", giftNames)})");
+                foreach (int i in db.Shown.ToList())
+                    if (db.Items[i].effect == DayBreak.Effect.Gift) { Expect(Pressed(db.BuyButton(i)), $"{db.Items[i].name} has a Buy button"); spent += db.Items[i].price; }
+                Expect(gifts.All(i => game.GiftWaiting(i.forCustomer)), "each gift is wrapped for its customer");
+                Expect(Pressed(db.StoreNextDayButton), "Next day from the store");
+            });
+            yield return (fade, "day 4", () =>
+            {
+                Expect(game.DayNumber == 4, "Day 4 starts");
+                var shelf = game.Shelf;
+                Expect(shelf && shelf.OnShelf.Count == 5, $"the five gifts bought wait on the shelf under the recipe board ({(shelf ? shelf.OnShelf.Count : -1)})");
+                if (!shelf) return;
+                Expect(shelf.OnShelf.All(kv => kv.Value && kv.Value.ForSeat == kv.Key && kv.Value.Grab && kv.Value.Body && kv.Value.Home), "each is a grabbable prop that knows who it's for and where it lives");
+                Expect(shelf.OnShelf.Values.All(g => shelf.Spots.Any(sp => Vector3.Distance(sp.position, g.BottomWorld) < 0.03f)), "each stands on a spot on the shelf");
+                Expect(shelf.OnShelf.Values.Select(g => g.Key).OrderBy(k => k).SequenceEqual(new[] { "bell", "hairclip", "marshmallows", "scarf", "talisman" }),
+                    $"with its own model ({string.Join(", ", shelf.OnShelf.Values.Select(g => g.Key))})");
+                var mesh = shelf.OnShelf.Values.Select(g => g.GetComponent<MeshFilter>().sharedMesh).ToList();
+                Expect(mesh.All(m => m && m.triangles.Length / 3 <= 100), $"the models are tiny ({string.Join(", ", mesh.Select(m => m.triangles.Length / 3))} triangles)");
+                Expect(shelf.OnShelf.Values.Select(g => g.GetComponent<Renderer>().sharedMaterial).Distinct().Count() == 1, "and share one material");
+            });
             yield return WaitFor(0.5f, "day 4: the pair", () => game.Party.Count == 2 && game.Party.All(i => game.Seats[i].Order != null), 40f,
                 "on Day 4 Cloudy and Vex walk in together and both order");
             yield return (0.1f, "side by side", () =>
@@ -770,7 +796,7 @@ namespace MoonlitTails.EditorTools
                 if (game.Party.Count != 2) return;
                 var a = game.Seats[game.Party[0]];
                 var b = game.Seats[game.Party[1]];
-                Expect(a.DisplayName == "Cloudy" && b.DisplayName == "Vex" && a.Slot == 0 && b.Slot == 1, "Cloudy sits on the left, Vex on the right");
+                Expect(a.DisplayName == "Cloudy" && b.DisplayName == "Vex" && a.Slot == 0 && b.Slot == 1, "Cloudy (served first) sits on the left, Vex on the right");
                 Expect(a.Ticket && b.Ticket && a.Ticket != b.Ticket, "each has their own ticket");
                 Expect(Vector3.Distance(a.Body.position, b.Body.position) > 0.9f, "they stand side by side, apart");
                 Expect(station.SideSpot(0) && station.SideSpot(1), "there's a coaster in front of each");
@@ -784,18 +810,93 @@ namespace MoonlitTails.EditorTools
                         $"neither stands inside {stool}");
                 }
                 Expect(a.Voice && b.Voice, "both have a voice");
-                Expect(a.GotGift && b.GotGift && a.GiftsReceived == 1 && !game.GiftWaiting(game.Party[0]), "both get the gifts bought on Day 1");
+                Expect(!a.GotGift && !b.GotGift && game.GiftWaiting(game.Party[0]) && game.GiftWaiting(game.Party[1]), "their gifts wait on the shelf until the player hands them over");
                 Expect(a.Order?.Name == "Cozy Cup" && b.Order?.Name == "Golden Standard", "on the gift visit they order their usual drinks");
-                Expect(a.Order.Tip >= 2 * game.Pay.minTip && a.Order.Tip % 2 == 0, $"...and tip double for the gift ({a.Order.Tip})");
-                int coins = game.Money;
+                var shelf = game.Shelf;
+                var bell = shelf.OnShelf[game.Party[1]];
+                var mallows = shelf.OnShelf[game.Party[0]];
+                Vector3 bellHome = bell.transform.position;
+                int tipA = a.Order.Tip, tipB = b.Order.Tip;
+                // the wrong one: Vex's bell on Cloudy's coaster
+                Expect(station.PlaceGift(bell, 1) && Vector3.Distance(bell.BottomWorld, station.SideSpot(0).position) < 0.02f, "a gift stands upright on a coaster");
+                bool wrong = game.TryGiveGift(bell, 0, out string why);
+                Expect(!wrong && !a.GotGift && game.GiftWaiting(game.Party[1]), $"Cloudy won't take Vex's bell ({why})");
+                Expect(a.LastLine != null && a.LastLine.Contains("someone else"), $"...and says her wrong-gift line ({a.LastLine})");
+                Physics.SyncTransforms();
+                Expect(Vector3.Distance(bell.transform.position, bellHome) < 0.02f, "the bell goes back to its place on the shelf");
+                // the right ones, both at once with the bell
+                Expect(station.PlaceGift(mallows, 1) && station.PlaceGift(bell, 2), "the marshmallows on Cloudy's coaster, the bell on Vex's");
+                station.Serve();
+                Expect(a.GotGift && b.GotGift && a.GiftsReceived == 1 && !game.GiftWaiting(game.Party[0]) && !game.GiftWaiting(game.Party[1]), "ringing the bell gives both their gifts");
+                Expect(a.Order.Tip == 2 * tipA && b.Order.Tip == 2 * tipB, $"...and they tip double for their drinks ({tipA}->{a.Order.Tip}, {tipB}->{b.Order.Tip})");
+                Expect(a.LastLine != null && a.LastLine.Contains("marshmallows"), $"Cloudy says her thank-you ({a.LastLine})");
+                Expect(shelf.OnShelf.Count == 3 && !shelf.OnShelf.ContainsKey(game.Party[0]), "the given gifts leave the shelf");
                 bool wrongSide = game.TryServe(Make("Golden Standard"), 0, out _);
                 Expect(!wrongSide || game.Seats[game.Party[1]].Order != null, "a drink on Cloudy's coaster goes to Cloudy, not Vex");
                 bool okVex = game.TryServe(Make("Golden Standard"), 1, out _);
-                Expect(okVex && b.Order == null, "Vex's usual on his coaster goes to him");
-                Expect(b.Bubble.Showing && game.StoryAnswer("Vex") != "Sweet", "Vex never chose (his Day 2 was skipped), so no Sweet closing line");
+                Expect(okVex && b.Order == null && b.Bubble.Showing, "Vex's usual on his coaster goes to him, and he says his closing line");
                 bool okCloudy = a.Order == null || game.TryServe(Make("Cozy Cup"), -1, out _);
                 Expect(okCloudy && a.Order == null, "the middle coaster gives Cloudy her usual (the best match)");
                 Expect(game.Phase == DrinkGame.Visit.Served, "once both are served they get ready to leave");
+            });
+            yield return (0.2f, "end day 4", () => game.EndDayNow());
+            yield return (fade, "day break 4", () => Expect(Pressed(db.StoreButton), "the store opens"));
+            yield return (0.2f, "store: Day 4", () =>
+            {
+                var giftNames = db.Shown.Select(i => db.Items[i]).Where(i => i.effect == DayBreak.Effect.Gift).Select(i => $"{i.name} for {game.Seats[i.forCustomer].DisplayName}").ToList();
+                Expect(giftNames.Count == 4 && giftNames.Contains("Guitar pin for Sabre") && giftNames.Contains("Custom bass guitar for Razor")
+                       && giftNames.Contains("Anime figurine for Sniper") && giftNames.Contains("Brass pocket compass for Apollo"),
+                       $"the evening before Day 5 the store sells the four Day 5 gifts, and the Day 4 ones are gone ({string.Join(", ", giftNames)})");
+                foreach (int i in db.Shown.ToList())
+                    if (db.Items[i].name.Contains("bass") || db.Items[i].name.Contains("pin")) Expect(Pressed(db.BuyButton(i)), $"buy {db.Items[i].name}");
+                for (int r = 0; r < db.Shown.Count; r++)
+                    Expect(db.RowModel(r) == DayBreak.ModelKey(db.Items[db.Shown[r]]), $"store row {r + 1} spins its model ({db.RowModel(r)})");
+                Expect(Pressed(db.StoreNextDayButton), "Next day from the store");
+            });
+            yield return (fade, "day 5", () =>
+            {
+                Expect(game.DayNumber == 5, "Day 5 starts");
+                var keys = game.Shelf.OnShelf.Values.Select(g => g.Key).OrderBy(k => k).ToList();
+                Expect(keys.SequenceEqual(new[] { "bass", "guitarpin" }), $"the shelf holds the two gifts bought; Day 4's ungiven ones are gone ({string.Join(", ", keys)})");
+            });
+            yield return WaitFor(0.5f, "day 5: valor", () => game.Phase == DrinkGame.Visit.AtBar && game.CurrentOrder != null, 30f, "Day 5's first customer orders");
+            yield return (0.1f, "valor", () =>
+            {
+                if (game.CurrentOrder == null) return;
+                var seat = game.Seats[game.Current];
+                Expect(seat.DisplayName == "Valor" && seat.Visit?.Number == 1 && game.CurrentOrder.Name == "Orchard Lime", $"Day 5 opens with Valor's first visit (got {seat.DisplayName})");
+                Expect(game.TryServe(Make("Orchard Lime"), out _), "Valor gets his Orchard Lime");
+            });
+            yield return WaitFor(0.5f, "day 5: the band", () => game.Party.Count == 3 && game.Party.All(i => game.Seats[i].Order != null), 60f,
+                "then Sabre, Razor and Sniper come in together and all three order");
+            yield return (0.1f, "three at once", () =>
+            {
+                if (game.Party.Count != 3) return;
+                var band = game.Party.Select(i => game.Seats[i]).ToList();
+                Expect(band.Select(c => c.DisplayName).SequenceEqual(new[] { "Sabre", "Razor", "Sniper" }) && band.Select(c => c.Slot).SequenceEqual(new[] { 0, 2, 1 }),
+                    $"in serving order Sabre, Razor, Sniper: left, middle, right ({string.Join(", ", band.Select(c => c.DisplayName + " " + c.Slot))})");
+                Expect(band.Select(c => c.Ticket).Distinct().Count() == 3, "each has their own ticket");
+                Expect(band.All(c => !c.Companion) && band.All(c => c.Visit?.HasGift == true), "all three are on their gift visit");
+                var xs = band.Select(c => c.Body.position.x).ToList();
+                Expect(Mathf.Abs(xs[0] - xs[1]) > 0.45f && Mathf.Abs(xs[1] - xs[2]) > 0.45f, "they stand apart");
+                var bass = game.Shelf.OnShelf[game.Party[1]];
+                var pin = game.Shelf.OnShelf[game.Party[0]];
+                Expect(!game.TryGiveGift(pin, 1, out _) && game.GiftWaiting(game.Party[0]), "Sniper hands back Sabre's guitar pin");
+                Expect(band[2].LastLine != null && band[2].LastLine.Contains("mix-up"), $"...with his wrong-gift line ({band[2].LastLine})");
+                Expect(game.TryGiveGift(bass, -1, out _) && band[1].GotGift, "the bass on the middle coaster goes to Razor");
+                Expect(game.TryServe(Make(band[1].Order.Name), -1, out _) && band[1].Order == null, "a drink on the middle coaster goes to Razor in the middle");
+                Expect(game.TryServe(Make(band[0].Order.Name), 0, out _) && game.TryServe(Make(band[2].Order.Name), 1, out _), "the side coasters serve Sabre and Sniper");
+                Expect(game.Phase == DrinkGame.Visit.Served, "once all three are served they get ready to leave");
+            });
+            yield return WaitFor(0.5f, "day 5: apollo and valor", () => game.Party.Count == 2 && game.Party.All(i => game.Seats[i].Order != null), 80f,
+                "Apollo comes back, with Valor trailing behind");
+            yield return (0.1f, "valor again", () =>
+            {
+                if (game.Party.Count != 2) return;
+                var a = game.Seats[game.Party[0]];
+                var v = game.Seats[game.Party[1]];
+                Expect(a.DisplayName == "Apollo" && v.DisplayName == "Valor" && v.Visit?.Number == 2 && v.Order?.Name == "Orchard Lime",
+                    $"Apollo first, then Valor on his second visit of the day, the same drink again (got {a.DisplayName}, {v.DisplayName} visit {v.Visit?.Number})");
             });
         }
 
@@ -809,16 +910,24 @@ namespace MoonlitTails.EditorTools
         /// <summary>The story files: read without problems, the right days, mood tags anywhere in a line.</summary>
         static void StoryChecks(DrinkGame game)
         {
-            Expect(game.HasStory && game.Scripts.Count == 4 && game.StoryDays == 5, $"the four story scripts are read ({game.Scripts.Count} scripts, {game.StoryDays} days)");
+            Expect(game.HasStory && game.Scripts.Count == 10 && game.StoryDays == 5, $"the ten story scripts are read ({game.Scripts.Count} scripts, {game.StoryDays} days)");
             Expect(game.StoryProblems.Count == 0, "the story files have no problems: " + string.Join("; ", game.StoryProblems));
             var problems = new List<string>();
             var schedule = StorySchedule.Build(game.Scripts, problems);
             string Day(int d) => string.Join(" | ", schedule.Days[d].Select(g => string.Join(" & ", g.Select(e => $"{e.Script.Name}{e.Visit + 1}"))));
-            Expect(Day(0) == "Ember1 | Sabre1 | Cloudy1 & Vex1", "Day 1: Ember, Sabre, then Cloudy and Vex together (" + Day(0) + ")");
-            Expect(Day(1) == "Cloudy2 | Vex2" && Day(2) == "Ember2 | Sabre2" && Day(3) == "Cloudy3 & Vex3 | Ember3" && Day(4) == "Sabre3",
-                $"Days 2 to 5 follow the scripts ({Day(1)} / {Day(2)} / {Day(3)} / {Day(4)})");
+            Expect(Day(0) == "Ember1 | Sabre1 | Vex1 & Cloudy1", "Day 1: Ember, Sabre, then Vex and Cloudy together, Vex served first (" + Day(0) + ")");
+            Expect(Day(1) == "Apollo1 | Razor1 | Cloudy2 | Vex2 | Haon1 & Hajun1", "Day 2 follows the overview (" + Day(1) + ")");
+            Expect(Day(2) == "Razor2 | Ember2 | Sabre2 & Sniper1 | Haon2 & Hajun2", "Day 3 follows the overview (" + Day(2) + ")");
+            Expect(Day(3) == "Cloudy3 & Vex3 | Ember3 | Haon3 & Hajun3 | Sniper2 | Apollo2", "Day 4 follows the overview, Cloudy served first (" + Day(3) + ")");
+            Expect(Day(4) == "Valor1 | Sabre3 & Razor3 & Sniper3 | Apollo3 & Valor2", "Day 5: Valor, the band of three, then Apollo with Valor again (" + Day(4) + ")");
+            var sabre = game.Scripts.First(x => x.Name == "Sabre");
+            Expect(sabre.Visits[0].Companions.SequenceEqual(new[] { "Razor", "Sniper" }), "on Day 1 Razor and Sniper come in with Sabre");
+            Expect(game.Scripts.All(x => x.Usual != null), "everyone has a usual drink for their gift visit");
+            Expect(game.Scripts.Count(x => x.GiftVisit != null) == 9 && game.Scripts.First(x => x.Name == "Razor").GiftVisit.GiftPrice == 60, "nine gifts; Razor's bass guitar is 60");
             var vex = game.Scripts.First(x => x.Name == "Vex");
-            Expect(vex.Usual?.Name == "Golden Standard" && vex.Visits[2].ClosingIf == "Sweet" && vex.Visits[2].GiftPrice == 40, "Vex: usual drink, Sweet closing line, gift price");
+            Expect(vex.Usual?.Name == "Golden Standard" && vex.Visits[2].GiftPrice == 40 && !string.IsNullOrEmpty(vex.Visits[2].Closing), "Vex: usual drink, closing line, gift price");
+            Expect(game.Scripts.SelectMany(x => x.Visits).All(v => (v.Before + v.Closing + string.Concat(v.Options.Select(o => o.After))).IndexOf("Friday", StringComparison.OrdinalIgnoreCase) < 0),
+                "the band's concert is on Thursday everywhere");
             Expect(vex.Visits[1].Options.Select(o => o.Label + ":" + o.Recipe.Name).SequenceEqual(new[] { "Bitter:Orange Tonic", "Sweet:Orchard Caramel" }), "Vex's choice: Bitter or Sweet");
             var ember = game.Scripts.First(x => x.Name == "Ember");
             Expect(ember.Mistakes.All(m => !string.IsNullOrEmpty(m)), "Ember has her mistake lines");

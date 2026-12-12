@@ -75,6 +75,15 @@ namespace MoonlitTails.Gameplay.Reactions
 
         static string Key(string character, string tag) => character + "|" + tag;
 
+        /// <summary>
+        /// The name the model knows this character's voice by. The twins were trained the other way round from the story
+        /// (the model's "Haon" is bubbly, its "Hajun" smooth), so they swap here until the model is retrained.
+        /// </summary>
+        public static string ModelName(string character)
+            => string.Equals(character, "Haon", StringComparison.OrdinalIgnoreCase) ? "Hajun"
+             : string.Equals(character, "Hajun", StringComparison.OrdinalIgnoreCase) ? "Haon"
+             : character;
+
         void Awake()
         {
             if (Instance && Instance != this) { Destroy(gameObject); return; }
@@ -107,7 +116,7 @@ namespace MoonlitTails.Gameplay.Reactions
         }
 
         /// <summary>True if the shipped bank (or a live line) can voice this character and event.</summary>
-        public bool Knows(string character, string tag) => shipped.ContainsKey(Key(character, tag));
+        public bool Knows(string character, string tag) => shipped.ContainsKey(Key(ModelName(character), tag));
 
         /// <summary>
         /// A line for this character and event: a live one if ready, otherwise a shipped one (never the same as
@@ -115,6 +124,7 @@ namespace MoonlitTails.Gameplay.Reactions
         /// </summary>
         public string Line(string character, string tag)
         {
+            character = ModelName(character);
             string k = Key(character, tag);
             string line = null;
             if (live.TryGetValue(k, out var q) && q.Count > 0) { line = q.Dequeue(); LiveServed++; }
@@ -126,14 +136,15 @@ namespace MoonlitTails.Gameplay.Reactions
                 ShippedServed++;
             }
             if (line != null) lastSaid[k] = line;
-            if (Knows(character, tag)) Want(character, tag);
+            if (shipped.ContainsKey(k)) Want(character, tag);   // character is already the model's name here
             return line;
         }
 
         /// <summary>Starts fetching live lines for these events in the background (call it when a customer arrives).</summary>
         public void Prefetch(string character, IEnumerable<string> tags)
         {
-            foreach (var t in tags) if (Knows(character, t)) Want(character, t);
+            string voice = ModelName(character);
+            foreach (var t in tags) if (Knows(character, t)) Want(voice, t);
         }
 
         void Want(string character, string tag)

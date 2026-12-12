@@ -103,9 +103,15 @@ namespace MoonlitTails.EditorTools
             {
                 svc = ReactionService.Instance;
                 Expect(svc.ShippedCount >= 4 * 137 * 3, $"the shipped lines are loaded ({svc.ShippedCount} lines)");
-                string[] chars = { "Cloudy", "Ember", "Sabre", "Vex" };
+                string[] chars = { "Cloudy", "Ember", "Sabre", "Vex", "Razor", "Sniper", "Haon", "Hajun", "Apollo", "Valor" };
                 Expect(chars.All(c => svc.Knows(c, "perfect") && svc.Knows(c, "wave") && svc.Knows(c, "too_sweet_very")),
                        "every in-game character has shipped lines");
+                Expect(ReactionService.ModelName("Haon") == "Hajun" && ReactionService.ModelName("Hajun") == "Haon" && ReactionService.ModelName("Vex") == "Vex",
+                       "the twins swap voices for the model (it learned them the other way round)");
+                var bank = JsonUtility.FromJson<BankFile>(Resources.Load<TextAsset>("Reactions/reaction_bank").text);
+                var hajunVoice = new HashSet<string>(bank.entries.Where(e => e.c == "Hajun" && e.t == "perfect").SelectMany(e => e.l));
+                var haonLines = Enumerable.Range(0, 8).Select(_ => svc.Line("Haon", "perfect")).ToList();
+                Expect(haonLines.All(hajunVoice.Contains), $"Haon speaks with the poised voice the model calls Hajun (\"{haonLines[0]}\")");
                 string url = SessionState.GetString(ServerKey, ""), key = SessionState.GetString(KeyKey, "");
                 if (url.Length > 0) svc.UseServers(new ReactionService.ServerConfig { urls = new[] { url }, key = key });
                 live = url.Length > 0 || Resources.Load<TextAsset>(ReactionService.ServerResource);
@@ -141,8 +147,9 @@ namespace MoonlitTails.EditorTools
             });
             Step("live lines arrive", 120, () => !live || !svc.Online || svc.LiveFetched >= 4, () =>
             {
-                recording = null;
+                recording = idleFrames;   // next: frames with nothing being fetched (offline too)
                 if (!live || !svc.Online) return;
+                recording = null;
                 Expect(svc.LiveFetched >= 4, $"live lines fetched in the background ({svc.LiveFetched}, last request {svc.LastRequestMs} ms)");
                 int before = svc.LiveServed;
                 lineClock.Restart();
@@ -155,6 +162,7 @@ namespace MoonlitTails.EditorTools
             Step("idle frames", 3, () => idleFrames.Count >= 120, () =>
             {
                 recording = null;
+                Debug.Log($"[Moonlit] Reaction timing: idle {Summary(idleFrames)}");
                 if (live && fetchFrames.Count > 0) Debug.Log($"[Moonlit] Reaction timing: frames idle {Summary(idleFrames)}");
             });
 
@@ -194,6 +202,9 @@ namespace MoonlitTails.EditorTools
             var s = f.OrderBy(x => x).ToList();
             return $"n={s.Count}, median {s[s.Count / 2]:0.0} ms, p95 {s[(int)(s.Count * 0.95f)]:0.0} ms, max {s[s.Count - 1]:0.0} ms";
         }
+
+        [Serializable] class BankEntry { public string c; public string t; public string[] l; }
+        [Serializable] class BankFile { public BankEntry[] entries; }
 
         static void Expect(bool ok, string what)
         {

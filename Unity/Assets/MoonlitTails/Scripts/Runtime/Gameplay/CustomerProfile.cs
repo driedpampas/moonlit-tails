@@ -10,6 +10,8 @@ namespace MoonlitTails.Gameplay
     public class CustomerProfile : ScriptableObject
     {
         public string displayName = "Customer";
+        [Tooltip("Their name's colour in the store and on gift labels, so it's clear who a gift is for. Clear (alpha 0) = the colour GameVisuals has for them.")]
+        public Color nameColor = new Color(0, 0, 0, 0);
         [TextArea] public string[] greetings = { "Hi! Can I order?" };
         [Tooltip("Told one line per correct drink, in order.")]
         [TextArea] public string[] story = new string[0];

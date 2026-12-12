@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1ad2b472319a818b8931a861dd5a52f, type: 3}
+  m_Name: Sniper
+  m_EditorClassIdentifier: MoonlitTails.Runtime::MoonlitTails.Gameplay.CustomerProfile
+  displayName: Sniper
+  greetings:
+  - Evening. Something cold, not overly sweet.
+  story: []
+  thanks:
+  - Quiet, crisp, no nonsense. Thanks.
+  wrong:
+  - Yeah, no. I'm not drinking this. Try again.
+  storyDone: Quiet, crisp, no nonsense. Thanks.
+  voice:
+    pitch: 128
+    formantShift: 0.88
+    syllableSeconds: 0.1
+    pitchRange: 1
+    jitter: 0.25
+    bounce: 0
+    vibrato: 0
+    breathiness: 0.18
+    brightness: 0.4
+    pauseScale: 1.6
+    endFall: 1.6
+    volume: 0.46

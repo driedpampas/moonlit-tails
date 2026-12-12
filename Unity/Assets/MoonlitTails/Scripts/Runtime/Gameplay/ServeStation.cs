@@ -80,6 +80,7 @@ namespace MoonlitTails.Gameplay
         }
 
         Transform panel;
+        GiftItem gift;              // a gift on a coaster, shown when there's no glass
         DrinkContainer glass;       // the glass the panel shows (on or near a coaster, not held)
         DrinkContainer lastPut;     // the glass put on a coaster last
         readonly List<XRGrabInteractable> watched = new List<XRGrabInteractable>();
@@ -164,7 +165,8 @@ namespace MoonlitTails.Gameplay
         {
             if (lastResult != null && Time.time >= lastResultUntil) lastResult = null;
             glass = FindGlass();
-            int state = PanelState();
+            gift = glass ? null : FindGift();
+            int state = PanelState() * 31 + (gift ? gift.GetInstanceID() : 0);
             if (state == shownState) return;
             shownState = state;
             string day = game.DayNumber > 0 ? $"{GameVisuals.MoonIcon}{game.DayNumber}   " : "";
@@ -176,6 +178,11 @@ namespace MoonlitTails.Gameplay
                 {
                     string hex = lastResultOk ? "#8CF299" : "#FF8C80";
                     info.text = $"<color={hex}><b>{lastResult}</b></color>";
+                }
+                else if (gift)
+                {
+                    string forWho = gift.ForSeat >= 0 && gift.ForSeat < game.Seats.Count ? GameVisuals.Named(game.Seats[gift.ForSeat].Profile) : "someone";
+                    info.text = $"<color=#FFB3C7><b>{gift.GiftName}</b></color> for {forWho}\n<size=80%>ring the bell to give it</size>";
                 }
                 else
                 {
@@ -244,6 +251,74 @@ namespace MoonlitTails.Gameplay
             return null;
         }
 
+        /// <summary>A gift standing on any coaster, or null.</summary>
+        GiftItem FindGift()
+        {
+            foreach (var c in coasters)
+            {
+                var g = FindGift(c.spot);
+                if (g) return g;
+            }
+            return null;
+        }
+
+        /// <summary>The gift standing on (or right next to) this coaster, not held, or null.</summary>
+        GiftItem FindGift(Transform spot)
+        {
+            GiftItem best = null; float bestD = radius;
+            foreach (var g in GiftItem.All)
+            {
+                if (!g || g.IsHeld) continue;
+                Vector3 d = g.BottomWorld - spot.position;
+                if (Mathf.Abs(d.y) > 0.2f) continue;
+                d.y = 0;
+                if (d.magnitude < bestD) { bestD = d.magnitude; best = g; }
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// Stands a gift let go close to or just above a coaster upright in its middle (a gift isn't pinned like a glass:
+        /// its weight sits low). False if it's over none, or a glass or another gift is already there.
+        /// </summary>
+        public bool TrySnapGift(GiftItem g)
+        {
+            if (!g || g.IsHeld || coasters.Count == 0) return false;
+            foreach (var c in coasters)
+            {
+                Vector3 p = c.spot.position, bottom = g.BottomWorld;
+                float low = bottom.y - p.y;
+                if (low < -0.05f || low > snapHeight) continue;
+                Vector3 d = bottom - p; d.y = 0;
+                if (d.magnitude >= snapRadius) continue;
+                if (FindGlass(c.spot)) return false;
+                var other = FindGift(c.spot);
+                if (other && other != g) return false;
+                return PlaceGift(g, c.spot);
+            }
+            return false;
+        }
+
+        /// <summary>Stands a gift upright in the middle of a coaster (0 = the middle one, then the side ones). For tests.</summary>
+        public bool PlaceGift(GiftItem g, int coaster) => g && coaster >= 0 && coaster < coasters.Count && PlaceGift(g, coasters[coaster].spot);
+
+        bool PlaceGift(GiftItem g, Transform spot)
+        {
+            var t = g.transform;
+            Quaternion r = Quaternion.Euler(0f, t.eulerAngles.y, 0f);
+            t.rotation = r;
+            Vector3 bottom = g.BottomWorld, p = spot.position;
+            Vector3 pos = t.position + new Vector3(p.x - bottom.x, p.y - bottom.y + 0.001f, p.z - bottom.z);
+            t.position = pos;
+            if (g.Body)
+            {
+                g.Body.position = pos; g.Body.rotation = r;
+                if (!g.Body.isKinematic) { g.Body.linearVelocity = Vector3.zero; g.Body.angularVelocity = Vector3.zero; }
+            }
+            Physics.SyncTransforms();
+            return true;
+        }
+
         /// <summary>The glass standing on (or right next to) this coaster, not held, or null.</summary>
         DrinkContainer FindGlass(Transform spot)
         {
@@ -300,19 +375,30 @@ namespace MoonlitTails.Gameplay
             BarAudio.PlayBell();
             // the side coasters first, so each customer there gets theirs before the middle one goes to the best match
             var served = new List<(DrinkContainer glass, int slot)>();
+            var given = new List<(GiftItem gift, int slot)>();
             for (int k = coasters.Count - 1; k >= 0; k--)
             {
                 var g = FindGlass(coasters[k].spot);
                 if (g && !g.IsEmpty && !served.Exists(p => p.glass == g)) served.Add((g, coasters[k].slot));
+                var present = FindGift(coasters[k].spot);
+                if (present && !given.Exists(p => p.gift == present)) given.Add((present, coasters[k].slot));
             }
-            if (served.Count == 0)
+            if (served.Count == 0 && given.Count == 0)
             {
                 BarAudio.PlayError();
-                info.text = "Put a filled glass on the coaster first";   // stays until what the panel shows changes
+                info.text = "Put a filled glass (or a gift) on the coaster first";   // stays until what the panel shows changes
                 return;
             }
             bool anyOk = false, anyRefused = false;
             var summaries = new List<string>();
+            // gifts first: a customer who gets theirs before the drink tips double on it and says their closing line
+            foreach (var (present, slot) in given)
+            {
+                bool ok = game.TryGiveGift(present, slot, out string summary);
+                anyOk |= ok;
+                anyRefused |= !ok;
+                summaries.Add(summary);
+            }
             foreach (var (g, slot) in served)
             {
                 bool ok = game.TryServe(g.ToServed(), slot, out string summary);
