@@ -97,6 +97,7 @@ namespace MoonlitTails.Gameplay
             internal bool walkingAnim;
             internal int pathIndex;
             internal float walked, startAt;
+            internal float stepTravel;   // metres walked since their last footstep
             internal bool walking, outside;
             internal readonly List<(float at, Expression mood, float seconds)> cues = new List<(float, Expression, float)>();
             /// <summary>The sentences still to say, one bubble each, and how long each shows.</summary>
@@ -242,6 +243,7 @@ namespace MoonlitTails.Gameplay
         IReadOnlyList<string> garnishColors = new string[0];
         System.Random rng;
         bool ordersEnabled, resetHooked;
+        bool doorHeard;   // the door sound has played for the group coming in
         int lastCustomer = -1, dayIndex, visitIndex;
         float phaseUntil;
         readonly HashSet<string> orderedToday = new HashSet<string>();
@@ -465,6 +467,7 @@ namespace MoonlitTails.Gameplay
         void EndDay()
         {
             Phase = Visit.DayOver;
+            BarAudio.DayEnded();
             if (dayBreakScreen) { dayBreakScreen.Open(this); return; }
             phaseUntil = Time.time + dayBreak;
             if (dayCard) dayCard.Flash($"<b>Day {DayNumber} done</b>\n{GameVisuals.CoinIcon} {DayCoins}    {GameVisuals.GlassIcon} {DayServed}", GameVisuals.Ink, dayBreak);
@@ -605,6 +608,7 @@ namespace MoonlitTails.Gameplay
             PlanDay();
             Phase = Visit.Away;
             phaseUntil = Time.time + nextCustomerDelay;
+            BarAudio.DayBegan();
         }
 
         // ------------------------------------------------------------------ a visit
@@ -673,12 +677,13 @@ namespace MoonlitTails.Gameplay
                 StopTalking(c);
                 c.startAt = Time.time + k * followDelay;
                 c.pathIndex = 1;
-                c.walked = 0f;
+                c.walked = c.stepTravel = 0f;
                 c.Body.SetPositionAndRotation(walkPath[0].position, Quaternion.LookRotation(Flat(walkPath[1].position - walkPath[0].position)));
                 c.Body.gameObject.SetActive(false);
                 party.Add(i);
             }
             wave.Restart();
+            doorHeard = false;
             Phase = Visit.WalkingIn;
         }
 
@@ -692,7 +697,12 @@ namespace MoonlitTails.Gameplay
             {
                 var c = states[i];
                 if (c.Arrived || Time.time < c.startAt) continue;
-                if (!c.Body.gameObject.activeSelf) c.Body.gameObject.SetActive(true);
+                if (!c.Body.gameObject.activeSelf)
+                {
+                    c.Body.gameObject.SetActive(true);
+                    // the door, once for the group, where they come in
+                    if (!doorHeard) { doorHeard = true; BarAudio.PlayCustomerEnter(walkPath[0].position); }
+                }
                 if (!Walk(c, +1)) continue;
                 c.Arrived = true;
                 if (!c.Companion) { Order(i); continue; }
@@ -733,6 +743,10 @@ namespace MoonlitTails.Gameplay
             c.walked += step;
             bool done = c.pathIndex < 0 || c.pathIndex >= walkPath.Length;
             SetWalking(c, !done);
+            // a footstep every half walk cycle (one cycle is two steps), at their feet
+            c.stepTravel += step;
+            float stride = Mathf.Max(0.1f, metresPerCycle) * 0.5f;
+            if (!done && c.stepTravel >= stride) { c.stepTravel -= stride; BarAudio.PlayFootstep(at); }
             float hop = done || c.walkingAnim ? 0f : Mathf.Abs(Mathf.Sin(c.walked * hopsPerMetre * Mathf.PI)) * hopHeight;   // the bob, when there's no walk cycle
             body.position = at + Vector3.up * hop;
             return done;
@@ -759,6 +773,7 @@ namespace MoonlitTails.Gameplay
             {
                 gifts.Remove(seat);
                 c.GiftsReceived++;
+                BarAudio.PlaySuccess();
                 order.Tip *= 2;
                 hello = $"[sparkle] <color=#FFB3C7>{gift.thanks}</color>";
                 note = $"\n({gift.name}: tip x2 today)";
@@ -785,6 +800,7 @@ namespace MoonlitTails.Gameplay
                     gifts.Remove(seat);
                     c.GiftsReceived++;
                     c.GotGift = true;
+                    BarAudio.PlaySuccess();
                     tip *= 2;
                     string thanks = string.IsNullOrEmpty(gift.thanks) ? "[sparkle] Thank you!" : gift.thanks;
                     lines.Add($"<color=#FFB3C7>{thanks}</color>");

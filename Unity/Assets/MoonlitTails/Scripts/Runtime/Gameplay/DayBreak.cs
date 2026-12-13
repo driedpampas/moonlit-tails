@@ -465,6 +465,7 @@ namespace MoonlitTails.Gameplay
             if (!game.Spend(item.price)) return false;
             if (item.effect == Effect.Gift) game.WrapGift(item.forCustomer, item.name, item.thanks, ModelKey(item));
             else { game.AddTipBonus(item.tipBonus); bought.Add(i); }
+            BarAudio.PlayShopPurchase();
             DrawStore();
             return true;
         }

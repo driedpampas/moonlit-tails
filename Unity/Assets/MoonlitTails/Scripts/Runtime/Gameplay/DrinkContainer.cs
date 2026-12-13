@@ -297,6 +297,7 @@ namespace MoonlitTails.Gameplay
             Vector3 side = Vector3.Cross(Vector3.up, transform.right).normalized;
             if (side.sqrMagnitude < 0.01f) side = Vector3.forward;
             g.AttachTo(this, OpeningWorld + side * OpeningRadiusWorld * 0.9f);
+            BarAudio.PlayPop(g.transform.position);
             Label.Flash($"Garnish: {g.color}", GameVisuals.Good);
             Refresh();
         }

@@ -490,6 +490,7 @@ namespace MoonlitTails.Gameplay
                 if (coaster.glass != g) coaster.constraintsBefore = body.constraints;
                 body.constraints = Pinned;
             }
+            if (coaster.glass != g) BarAudio.PlayGlassSnap(p);
             coaster.glass = g;
             coaster.body = body;
             lastPut = g;

@@ -53,7 +53,7 @@ namespace MoonlitTails.Gameplay
             Vector3 p = self.bounds.center;
             if (!loaded)
             {
-                if (WellBounds().Contains(p)) { SetLoaded(true); label.Flash("Got ice", GameVisuals.Good, 1.5f); }
+                if (WellBounds().Contains(p)) { SetLoaded(true); label.Flash("Got ice", GameVisuals.Good, 1.5f); BarAudio.PlayIceTray(p); }
                 return;
             }
             var glass = DrinkContainer.FindGlassNear(p, reach);
@@ -61,7 +61,7 @@ namespace MoonlitTails.Gameplay
             if (glass == refused) return;
             bool ok = glass.AddIce(out string msg);
             glass.Label.Flash(msg, ok ? GameVisuals.Good : GameVisuals.Bad, 2f);
-            if (ok) { SetLoaded(false); refused = null; }
+            if (ok) { SetLoaded(false); refused = null; BarAudio.PlayIcePour(glass.OpeningWorld); }
             else { refused = glass; BarAudio.PlayError(); }
         }
 

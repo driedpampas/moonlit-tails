@@ -1,3 +1,4 @@
+using MoonlitTails.Gameplay;
 using UnityEngine;
 
 namespace MoonlitTails
@@ -11,6 +12,9 @@ namespace MoonlitTails
         void OnTriggerEnter(Collider other) => Catch(other);
         void OnTriggerStay(Collider other) => Catch(other);
 
+        PropRespawn lastCaught;   // a prop with several colliders is caught once per collider: one shatter is enough
+        float lastCaughtAt;
+
         void Catch(Collider other)
         {
             var prop = other.GetComponentInParent<PropRespawn>();
@@ -18,6 +22,10 @@ namespace MoonlitTails
             Vector3 where = prop.transform.position;
             prop.ResetToHome();
             Mishaps.Report(where, "dropped_glass");
+            if (!prop.IsGlassware || (prop == lastCaught && Time.time - lastCaughtAt < 0.5f)) return;
+            lastCaught = prop;
+            lastCaughtAt = Time.time;
+            BarAudio.PlayGlassShatter(where);
         }
     }
 }

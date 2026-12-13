@@ -1143,7 +1143,14 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: MoonlitTails.Runtime::MoonlitTails.Gameplay.BarAudio
   musicClip: {fileID: 8300000, guid: 4b132c45d65157444baf88bb1f0f6d3a, type: 3}
+  secondSongClip: {fileID: 8300000, guid: 189bc8acc5f144e1931aec3f4d3fe3c0, type: 3}
+  playsPerSong: 2
   musicVolume: 0.2
+  shopMusicClip: {fileID: 8300000, guid: ae3eca3f3a9f4ad097e73ed0e4b52aea, type: 3}
+  shopMusicVolume: 0.2
+  musicFadeSeconds: 2
+  ambienceClip: {fileID: 8300000, guid: 0a177ae0d62548b9b41db273501441b4, type: 3}
+  ambienceVolume: 0.08
   clickClip: {fileID: 8300000, guid: 20faf03605f8cf946b7c5b62d059c439, type: 3}
   errorClip: {fileID: 8300000, guid: f8a03cadacba62b4785ff3babe0a134e, type: 3}
   pourClip: {fileID: 8300000, guid: ead93b4fbb8c3d74f9fa8c7b62672529, type: 3}
@@ -1152,6 +1159,21 @@ MonoBehaviour:
   stirClip: {fileID: 8300000, guid: 78f3e761fcfff7a4ebbf86c80f91f09a, type: 3}
   bellClip: {fileID: 8300000, guid: 80a32ca25dd9b3a47917560ef0cd8646, type: 3}
   successClip: {fileID: 8300000, guid: 3a04852c9b894884abe5374941fc4195, type: 3}
+  customerEnterClip: {fileID: 8300000, guid: f80b1db59cdf43b48d38c9446527f71c, type: 3}
+  footstepClip: {fileID: 8300000, guid: 4789b052ba2943d18873b0863b250b40, type: 3}
+  distanceGrabClip: {fileID: 8300000, guid: e774449d6d804e8bba84ff0236b58b5b, type: 3}
+  glassShatterClip: {fileID: 8300000, guid: 3dbf2900c61c41348128ad3a40447d8c, type: 3}
+  glassSnapClip: {fileID: 8300000, guid: 32a45e02155b474eb8bd24f947170c3d, type: 3}
+  icePourClip: {fileID: 8300000, guid: a6a39e5312c945588949e0e037978ff4, type: 3}
+  iceTrayClip: {fileID: 8300000, guid: feb3d0da1c844e02a6c2037cbf3888ea, type: 3}
+  popClip: {fileID: 8300000, guid: c085dbca71b040629940dec529561215, type: 3}
+  shopPurchaseClip: {fileID: 8300000, guid: 8345d58cc0d749909481b2945d3e7084, type: 3}
+  endOfDayClip: {fileID: 8300000, guid: 9639b90e8b5c4c8ab33a4caab300210c, type: 3}
+  footstepVolume: 1
+  footstepPitchVariation: 0.06
+  spatialMinDistance: 1
+  spatialMaxDistance: 25
+  distanceGrabMinimum: 0.3
 --- !u!114 &166716478
 MonoBehaviour:
   m_ObjectHideFlags: 0
