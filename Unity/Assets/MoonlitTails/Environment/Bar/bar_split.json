@@ -778,23 +778,6 @@
    "tris": 12
   },
   {
-   "name": "ENV_Blender_Base",
-   "model": "BarCounters/ENV_Blender_Base.fbx",
-   "group": "BarCounters",
-   "shift": [
-    0.0,
-    0.0,
-    0.0
-   ],
-   "parts": [
-    "Blender_Base_Pink",
-    "Blender_Base_Teal",
-    "Blender_Base_White"
-   ],
-   "verts": 60,
-   "tris": 108
-  },
-  {
    "name": "ENV_BottleRiser",
    "model": "BarCounters/ENV_BottleRiser.fbx",
    "group": "BarCounters",

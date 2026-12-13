@@ -278,7 +278,7 @@ for i, (name, (prof, sc, segs)) in enumerate(LIQUIDS.items()):
 
 # fit check: every liquid point must be inside its container's inner wall
 CONTAINERS = {k: (GLASS_PROFILES[k], GS) for k in GLASS_PROFILES}
-CONTAINERS.update({'ShakerTin': (SHAKER_TIN_PROFILE, 1.0), 'BlenderJar': (BLENDER_JAR_PROFILE, 1.0),
+CONTAINERS.update({'ShakerTin': (SHAKER_TIN_PROFILE, 1.0), 'StirCup': (STIR_CUP_PROFILE, 1.0),
                    'MugCeramic': (MUG_CERAMIC, 1.0), 'Teacup': (TEACUP, 1.0)})
 def inner_wall(prof):
     """the part of a container profile after its top-most point, i.e. the inside, going down to the floor"""

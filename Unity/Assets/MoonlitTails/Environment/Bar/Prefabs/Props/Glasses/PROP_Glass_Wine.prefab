@@ -291,3 +291,8 @@ MonoBehaviour:
   variant: Wine
   length: 5
   showWithin: -1
+  liquidShape:
+  - {x: 0, y: 0.11557}
+  - {x: 0.03163, y: 0.12247}
+  - {x: 0.04543, y: 0.1633}
+  - {x: 0.0399, y: 0.22655}
