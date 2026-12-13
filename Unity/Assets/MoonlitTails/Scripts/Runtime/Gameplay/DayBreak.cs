@@ -37,6 +37,7 @@ namespace MoonlitTails.Gameplay
             [Tooltip("Gift: who it's for (their number in the Drink Game's Customers list, from 0).")] public int forCustomer;
             [Tooltip("Gift: what they say when they get it.")] [TextArea] public string thanks = "For me? Thank you!";
             [Tooltip("Tip jar: extra coins on every drink served.")] public int tipBonus = 2;
+            [Tooltip("The little model spinning in its row (a key from GiftModels.Keys). Empty = picked from the name.")] public string model = "";
         }
 
         /// <summary>One row of the store: its text and its Buy button.</summary>
@@ -58,6 +59,9 @@ namespace MoonlitTails.Gameplay
         public float below = 0.12f;
         [Tooltip("Seconds to fade to black, and back.")]
         public float fadeSeconds = 0.6f;
+        [Tooltip("The spinning model in front of each store row: its size (m) and turns per minute.")]
+        public float modelSize = 0.042f;
+        public float modelSpin = 6f;
 
         [Header("Set in the prefab")]
         [SerializeField] GameObject panel;
@@ -82,12 +86,22 @@ namespace MoonlitTails.Gameplay
         public XRBaseInteractable NextDayButton => nextDayButton;
         public XRBaseInteractable BackButton => backButton;
         public XRBaseInteractable StoreNextDayButton => storeNextDayButton;
-        public XRBaseInteractable BuyButton(int item) => item >= 0 && item < rows.Count ? rows[item].buy : null;
+        /// <summary>The Buy button of the row showing item <paramref name="item"/> (an index into <see cref="Items"/>), or null when it isn't on the store page today.</summary>
+        public XRBaseInteractable BuyButton(int item)
+        {
+            int row = shown.IndexOf(item);
+            return row >= 0 && row < rows.Count ? rows[row].buy : null;
+        }
+        /// <summary>The items on the store page now (indices into <see cref="Items"/>), one per row.</summary>
+        public IReadOnlyList<int> Shown => shown;
         /// <summary>How many renderers are switched off while the panel shows.</summary>
         public int HiddenCount => hidden.Count;
 
         DrinkGame game;
         readonly HashSet<int> bought = new HashSet<int>();   // one-off items (the tip jar) already bought
+        readonly List<int> shown = new List<int>();          // row -> item
+        Transform[] modelSpots;                              // row -> where its model spins
+        string[] modelKeys;                                  // row -> the model showing there
         readonly List<Renderer> hidden = new List<Renderer>();
         readonly List<Canvas> hiddenCanvases = new List<Canvas>();
         Camera cam;
@@ -121,7 +135,7 @@ namespace MoonlitTails.Gameplay
             {
                 int k = i;
                 if (!rows[i].buy) continue;
-                if (on) rows[i].buy.selectEntered.AddListener(_ => Buy(k));
+                if (on) rows[i].buy.selectEntered.AddListener(_ => { if (k < shown.Count) Buy(shown[k]); });
                 else rows[i].buy.selectEntered.RemoveAllListeners();
             }
         }
@@ -303,8 +317,8 @@ namespace MoonlitTails.Gameplay
                 $"Drinks served   {GameVisuals.GlassIcon} <b>{game.DayServed}</b>",
                 $"In your purse   {GameVisuals.CoinIcon} <b>{game.Money}</b>",
             };
-            var gifts = game.Seats.Select((s, i) => (s, i)).Where(p => game.GiftWaiting(p.i)).Select(p => p.s.DisplayName).ToList();
-            if (gifts.Count > 0) lines.Add($"<size=80%><color=#FFE699>Gift wrapped for {string.Join(", ", gifts)}</color></size>");
+            var gifts = game.Seats.Select((s, i) => (s, i)).Where(p => game.GiftWaiting(p.i)).Select(p => GameVisuals.Named(p.s.Profile)).ToList();
+            if (gifts.Count > 0) lines.Add($"<size=80%><color=#FFE699>Gift wrapped for {string.Join(", ", gifts)}: on the shelf behind you tomorrow</color></size>");
             lines.Add($"<size=80%>Tomorrow is Day {game.NextDayNumber}</size>");
             summaryBody.text = string.Join("\n", lines);
         }
@@ -313,16 +327,20 @@ namespace MoonlitTails.Gameplay
         {
             if (!game) return;
             storeTitle.text = $"<b>Store</b>   <size=80%>you have {GameVisuals.CoinIcon} <b>{game.Money}</b></size>";
-            for (int i = 0; i < rows.Count; i++)
+            PickShown();
+            for (int r = 0; r < rows.Count; r++)
             {
-                var row = rows[i];
-                bool has = i < items.Count;
+                var row = rows[r];
+                bool has = r < shown.Count;
                 row.text.transform.parent.gameObject.SetActive(has);
                 if (!has) continue;
+                int i = shown[r];
                 var item = items[i];
-                string who = item.effect == Effect.Gift && item.forCustomer >= 0 && item.forCustomer < game.Seats.Count
-                    ? $"For {game.Seats[item.forCustomer].DisplayName}: " : "";
-                row.text.text = $"<b>{item.name}</b>\n<size=70%>{who}{item.description}</size>";
+                // a gift says only who it's for, in their colour (the line under the title says what gifts do)
+                string sub = item.effect == Effect.Gift && item.forCustomer >= 0 && item.forCustomer < game.Seats.Count
+                    ? $"For {GameVisuals.Named(game.Seats[item.forCustomer].Profile)}" : item.description;
+                row.text.text = $"<b>{item.name}</b>\n<size=70%>{sub}</size>";
+                ShowModel(r, ModelKey(item));
                 row.price.text = $"{GameVisuals.CoinIcon}{item.price}";
                 row.buyCaption.text = State(i) switch
                 {
@@ -337,6 +355,86 @@ namespace MoonlitTails.Gameplay
 
         enum Stock { ForSale, TooDear, Wrapped, Owned, TooLate }
 
+        public static string ModelKey(Item item) => GiftModels.KeyFor(item.name, item.model);
+
+        /// <summary>The model showing in row <paramref name="r"/> now (a key), or null.</summary>
+        public string RowModel(int r) => modelKeys != null && r >= 0 && r < modelKeys.Length ? modelKeys[r] : null;
+
+        /// <summary>
+        /// The row's little model, left of its name (the name moves over to make room the first time). It's scaled to
+        /// fit <see cref="modelSize"/> and spins in <see cref="Update"/>.
+        /// </summary>
+        void ShowModel(int r, string key)
+        {
+            if (modelSpots == null) { modelSpots = new Transform[rows.Count]; modelKeys = new string[rows.Count]; }
+            var text = rows[r].text;
+            if (!modelSpots[r])
+            {
+                var rt = text.rectTransform;
+                float room = modelSize + 0.008f;
+                float left = rt.localPosition.x - rt.rect.width * rt.pivot.x;
+                rt.sizeDelta -= new Vector2(room, 0f);
+                rt.localPosition += new Vector3(room * (1f - rt.pivot.x), 0f, 0f);
+                var spot = new GameObject("Model").transform;
+                spot.SetParent(text.transform.parent, false);
+                spot.localPosition = new Vector3(left + room * 0.5f, rt.localPosition.y, -0.02f);
+                spot.localRotation = Quaternion.Euler(20f, 180f, 0f);   // its front to the player, tipped so its top shows
+                modelSpots[r] = spot;
+            }
+            if (modelKeys[r] == key) return;
+            modelKeys[r] = key;
+            foreach (Transform old in modelSpots[r]) Destroy(old.gameObject);
+            var go = GiftModels.Show(key, modelSpots[r]);
+            if (!go) return;
+            var mf = go.GetComponent<MeshFilter>();
+            var b = mf && mf.sharedMesh ? mf.sharedMesh.bounds : new Bounds(Vector3.zero, Vector3.one * 0.05f);
+            float scale = modelSize / Mathf.Max(0.001f, Mathf.Max(b.size.x, b.size.y, b.size.z));
+            go.transform.localScale = Vector3.one * scale;
+            go.transform.localPosition = -b.center * scale;
+            go.transform.localRotation = Quaternion.identity;
+            foreach (var mr in go.GetComponentsInChildren<Renderer>()) mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        void Update()
+        {
+            if (Current != Page.Store || modelSpots == null) return;
+            float angle = Time.unscaledTime * modelSpin * 6f;   // turns a minute -> degrees a second
+            for (int r = 0; r < modelSpots.Length; r++)
+            {
+                var spot = modelSpots[r];
+                if (!spot || spot.childCount == 0) continue;
+                var m = spot.GetChild(0);
+                m.localRotation = Quaternion.Euler(0f, angle + r * 47f, 0f);
+                // spin about the model's middle, not its feet
+                var mf = m.GetComponent<MeshFilter>();
+                if (mf && mf.sharedMesh) m.localPosition = -(m.localRotation * (mf.sharedMesh.bounds.center * m.localScale.x));
+            }
+        }
+
+        /// <summary>
+        /// What's on the store page tonight. With a story, a gift shows only the evening before its customer's gift visit
+        /// (so it never crowds out the rest); everything else always shows. At most one item per row.
+        /// </summary>
+        void PickShown()
+        {
+            shown.Clear();
+            for (int i = 0; i < items.Count; i++)
+            {
+                var item = items[i];
+                if (item.effect == Effect.Gift && game)
+                {
+                    int giftDay = game.GiftDay(item.forCustomer);
+                    if (giftDay > 0 && giftDay != game.NextDayNumber) continue;
+                }
+                shown.Add(i);
+            }
+            if (shown.Count > rows.Count)
+            {
+                Debug.LogWarning($"[Moonlit] {name}: {shown.Count} things for sale tonight but only {rows.Count} rows in the store; the rest don't show", this);
+                shown.RemoveRange(rows.Count, shown.Count - rows.Count);
+            }
+        }
+
         Stock State(int i)
         {
             var item = items[i];
@@ -349,15 +447,14 @@ namespace MoonlitTails.Gameplay
         /// <summary>
         /// Puts these gifts on sale in place of the gifts set in the Inspector (other items, like the tip jar, stay).
         /// The Drink Game calls it at the start with the gifts from the story files. Only as many items as there are
-        /// rows on the store page show.
+        /// rows on the store page show (tonight's gifts first, see PickShown).
         /// </summary>
         public void UseGifts(IEnumerable<Item> gifts)
         {
             var kept = items.Where(it => it.effect != Effect.Gift).ToList();
             items = gifts.Concat(kept).ToList();
             bought.Clear();
-            if (items.Count > rows.Count)
-                Debug.LogWarning($"[Moonlit] {name}: {items.Count} things for sale but only {rows.Count} rows in the store; the rest don't show", this);
+            shown.Clear();
         }
 
         /// <summary>Buys item <paramref name="i"/> if it's for sale and affordable. True if it was bought.</summary>
@@ -366,7 +463,7 @@ namespace MoonlitTails.Gameplay
             if (Busy || Current != Page.Store || !game || i < 0 || i >= items.Count || State(i) != Stock.ForSale) return false;
             var item = items[i];
             if (!game.Spend(item.price)) return false;
-            if (item.effect == Effect.Gift) game.WrapGift(item.forCustomer, item.name, item.thanks);
+            if (item.effect == Effect.Gift) game.WrapGift(item.forCustomer, item.name, item.thanks, ModelKey(item));
             else { game.AddTipBonus(item.tipBonus); bought.Add(i); }
             DrawStore();
             return true;

@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1ad2b472319a818b8931a861dd5a52f, type: 3}
+  m_Name: Haon
+  m_EditorClassIdentifier: MoonlitTails.Runtime::MoonlitTails.Gameplay.CustomerProfile
+  displayName: Haon
+  greetings:
+  - Well, look at this cozy little hideout, darling.
+  story: []
+  thanks:
+  - Mmm, smooth and unforgettable. Thank you, darling.
+  wrong:
+  - I'm afraid this isn't ready at all. Be kind and remake it, dear.
+  storyDone: Mmm, smooth and unforgettable. Thank you, darling.
+  voice:
+    pitch: 185
+    formantShift: 0.98
+    syllableSeconds: 0.088
+    pitchRange: 2
+    jitter: 0.35
+    bounce: 0.3
+    vibrato: 0.35
+    breathiness: 0.12
+    brightness: 0.45
+    pauseScale: 1.4
+    endFall: 1
+    volume: 0.46

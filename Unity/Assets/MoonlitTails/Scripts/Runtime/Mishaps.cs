@@ -9,9 +9,10 @@ namespace MoonlitTails
     /// </summary>
     public static class Mishaps
     {
-        /// <summary>Raised with where it happened.</summary>
-        public static event Action<Vector3> Happened;
+        /// <summary>Raised with where it happened and the reaction tag customers may say something about (or null).</summary>
+        public static event Action<Vector3, string> Happened;
 
-        public static void Report(Vector3 where) => Happened?.Invoke(where);
+        /// <param name="reaction">A reaction model event tag for it, like "spill" or "dropped_glass"; null for a face only.</param>
+        public static void Report(Vector3 where, string reaction = null) => Happened?.Invoke(where, reaction);
     }
 }

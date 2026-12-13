@@ -291,3 +291,6 @@ MonoBehaviour:
   variant: Rocks
   length: 4
   showWithin: -1
+  liquidShape:
+  - {x: 0.04657, y: 0.02127}
+  - {x: 0.05002, y: 0.1012}

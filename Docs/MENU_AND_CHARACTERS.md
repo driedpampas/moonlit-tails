@@ -109,20 +109,28 @@ Each quest is answered with the next drink you serve after the question. Its hig
 | Vex | Bitter or Sweet | Sour, or a tie |
 | Cloudy | Bitter or Sweet | Sour, or a tie |
 
-**Named, but no sheet yet:** Razor and Sniper (Sabre's bandmates), Fiza and Koda (in Vex's relationships).
+**Named, but no sheet yet:** Fiza and Koda (in Vex's relationships).
 
 ### In the game right now
 
-The four characters are in the bar and follow their story scripts (`Assets/MoonlitTails/Resources/Story/`, see [Story scripts](DRINK_GAME.md#story-scripts)) over five days: three visits each, a choice on the second, and a gift and their usual drink on the third.
+The ten characters are in the bar and follow their story scripts (`Assets/MoonlitTails/Resources/Story/`, see [Story scripts](DRINK_GAME.md#story-scripts)) over five days: three visits each, a choice on the second, and a gift and their usual drink on the third (Valor: two visits on Day 5, no choice or gift).
 
 | Character | Model | Comes in on |
 |---|---|---|
-| Cloudy | `Kintsu` | Day 1 (with Vex), Day 2, Day 4 (with Vex) |
+| Cloudy | `Kintsu` | Day 1 (with Vex), Day 2, Day 4 (with Vex, served first) |
 | Ember | `Character02` | Day 1, Day 3, Day 4 |
-| Sabre | `Character03` | Day 1, Day 3, Day 5 |
-| Vex | `Character01` | Day 1 (with Cloudy), Day 2, Day 4 (with Cloudy) |
+| Sabre | `Character03` | Day 1 (Razor and Sniper with her, not ordering), Day 3 (with Sniper), Day 5 (with Razor and Sniper) |
+| Vex | `Character01` | Day 1 (with Cloudy, served first), Day 2, Day 4 (with Cloudy) |
+| Razor | `Character05` | Day 2, Day 3, Day 5 (with the band) |
+| Sniper | `Character04` | Day 3 (with Sabre), Day 4, Day 5 (with the band) |
+| Haon | `Character08` | Day 2, Day 3, Day 4, always with Hajun, served first |
+| Hajun | `Character09` | Day 2, Day 3, Day 4, always with Haon |
+| Apollo | `Character07` | Day 2, Day 4, Day 5 (with Valor) |
+| Valor | `Character06` | Day 5 twice: alone, then trailing Apollo |
 
-Their profile assets (`Assets/MoonlitTails/Data/Customers`) hold their hello, goodbye and refusal from the sheets, used after the story (from Day 6 every character comes in once a day and orders a random drink). `Character04` and `Character05` are no longer in the bar; their prefabs are still in `Characters/`. Save/load and a debug day-select menu aren't built yet.
+The reaction model learned the twins the other way round (its "Haon" is the bubbly one), so the game asks it for Hajun's voice when Haon speaks and the other way round (`ReactionService.ModelName`) until it's retrained.
+
+Their profile assets (`Assets/MoonlitTails/Data/Customers`) hold their hello, goodbye and refusal from the sheets, used after the story (from Day 6 every character comes in once a day and orders a random drink). Save/load and a debug day-select menu aren't built yet.
 
 ## Their drinks
 

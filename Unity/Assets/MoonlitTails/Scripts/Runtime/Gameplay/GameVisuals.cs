@@ -20,6 +20,30 @@ namespace MoonlitTails.Gameplay
         public static readonly Color Ink = new Color(1f, 0.97f, 0.9f);
 
         // Icons for any TextMeshPro text, from the sprite asset "TextMesh Pro/Resources/Sprite Assets/MoonlitIcons"
+        /// <summary>Each character's colour, from their look: their name shows in it (store rows, gift labels).</summary>
+        static readonly System.Collections.Generic.Dictionary<string, string> NameColours = new System.Collections.Generic.Dictionary<string, string>(System.StringComparer.OrdinalIgnoreCase)
+        {
+            { "Cloudy", "#5FD8C8" },   // teal
+            { "Vex", "#6E93FF" },      // blue
+            { "Ember", "#FF9A55" },    // orange
+            { "Sabre", "#FF6FB0" },    // pink
+            { "Razor", "#8FE3FF" },    // ice cyan
+            { "Sniper", "#F5E04A" },   // yellow
+            { "Haon", "#D8F1FF" },     // white-blue
+            { "Hajun", "#FF5E5E" },    // red
+            { "Apollo", "#C2B3FF" },   // lavender
+            { "Valor", "#FFC864" },    // gold
+        };
+
+        /// <summary>A customer's name in their colour (rich text).</summary>
+        public static string Named(CustomerProfile p)
+        {
+            if (!p) return "";
+            string hex = p.nameColor.a > 0f ? "#" + ColorUtility.ToHtmlStringRGB(p.nameColor)
+                       : NameColours.TryGetValue(p.displayName, out var h) ? h : null;
+            return hex == null ? $"<b>{p.displayName}</b>" : $"<color={hex}><b>{p.displayName}</b></color>";
+        }
+
         public const string CoinIcon = "<sprite=\"MoonlitIcons\" name=\"coin\">";
         public const string GlassIcon = "<sprite=\"MoonlitIcons\" name=\"glass\">";
         public const string MoonIcon = "<sprite=\"MoonlitIcons\" name=\"moon\">";

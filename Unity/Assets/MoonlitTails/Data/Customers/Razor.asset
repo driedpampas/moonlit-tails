@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1ad2b472319a818b8931a861dd5a52f, type: 3}
+  m_Name: Razor
+  m_EditorClassIdentifier: MoonlitTails.Runtime::MoonlitTails.Gameplay.CustomerProfile
+  displayName: Razor
+  greetings:
+  - Yo! Give me something with a real kick to it!
+  story: []
+  thanks:
+  - Now that's what I'm talking about! Later!
+  wrong:
+  - Nah, you have to fix this. It tastes totally off!
+  storyDone: Now that's what I'm talking about! Later!
+  voice:
+    pitch: 150
+    formantShift: 0.92
+    syllableSeconds: 0.066
+    pitchRange: 2.6
+    jitter: 0.9
+    bounce: 0.6
+    vibrato: 0.1
+    breathiness: 0.25
+    brightness: 0.75
+    pauseScale: 0.8
+    endFall: 1.2
+    volume: 0.52

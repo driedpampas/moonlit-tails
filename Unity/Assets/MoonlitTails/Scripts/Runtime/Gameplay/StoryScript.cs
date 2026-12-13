@@ -27,9 +27,13 @@ namespace MoonlitTails.Gameplay
         public int GiftPrice;
         public string GiftBought;
         public string GiftDeclined;
+        /// <summary>Which gift model to show (a key from <see cref="GiftModels.Keys"/>), or null to pick it from the gift's name.</summary>
+        public string GiftModel;
         /// <summary>Said after their drink on the gift visit, if they got the gift (and, with <see cref="ClosingIf"/>, gave that answer earlier).</summary>
         public string Closing;
         public string ClosingIf;
+        /// <summary>Characters who come in with them on this visit and stand at the bar without ordering ("Comes in with").</summary>
+        public readonly List<string> Companions = new List<string>();
         public bool HasGift => !string.IsNullOrEmpty(Gift);
         public bool IsChoice => Options.Count > 1;
     }
@@ -46,11 +50,13 @@ namespace MoonlitTails.Gameplay
         public string Source;
         public string Premise;
         public DrinkRecipe Usual;
-        /// <summary>(day, place in that day's queue), in the order the file lists them.</summary>
-        public readonly List<(int day, int place)> Appearances = new List<(int, int)>();
+        /// <summary>(day, place in that day's queue, turn among those who share the place: 1 = served first, 0 = not said), in the order the file lists them.</summary>
+        public readonly List<(int day, int place, int turn)> Appearances = new List<(int, int, int)>();
         public readonly List<StoryVisit> Visits = new List<StoryVisit>();
         /// <summary>What they say about a drink with 1 mistake, 2 mistakes, and one they won't take. Null where not written.</summary>
         public readonly string[] Mistakes = new string[3];
+        /// <summary>What they say when handed a gift that isn't theirs ("Wrong gift", in a visit or Others), or null.</summary>
+        public string WrongGift;
 
         /// <summary>The visit with the gift in it, or null.</summary>
         public StoryVisit GiftVisit => Visits.FirstOrDefault(v => v.HasGift);
@@ -63,6 +69,8 @@ namespace MoonlitTails.Gameplay
         static readonly Regex Closing = new Regex(@"^closing dialogue\s*(?:\((.+)\))?$", RegexOptions.IgnoreCase);
         static readonly Regex Brackets = new Regex(@"\([^)]*\)");
         static readonly Regex FirstNumber = new Regex(@"\d+");
+        static readonly Regex Turn = new Regex(@"served\s+(first|second|third|fourth|1st|2nd|3rd|4th)", RegexOptions.IgnoreCase);
+        static readonly Regex NameList = new Regex(@"\s*(?:,|\band\b|&)\s*", RegexOptions.IgnoreCase);
 
         /// <summary>Every story file in Resources/Story, read and checked. Problems found go to <paramref name="problems"/>.</summary>
         public static List<StoryScript> LoadAll(List<string> problems)
@@ -117,7 +125,15 @@ namespace MoonlitTails.Gameplay
                     else if (key.Contains("appearance"))
                     {
                         var am = Appearance.Match(value);
-                        if (am.Success) s.Appearances.Add((int.Parse(am.Groups[1].Value), int.Parse(am.Groups[2].Value)));
+                        if (am.Success)
+                        {
+                            var tm = Turn.Match(value);
+                            int turn = !tm.Success ? 0 : tm.Groups[1].Value.ToLowerInvariant() switch
+                            {
+                                "first" or "1st" => 1, "second" or "2nd" => 2, "third" or "3rd" => 3, _ => 4,
+                            };
+                            s.Appearances.Add((int.Parse(am.Groups[1].Value), int.Parse(am.Groups[2].Value), turn));
+                        }
                         else Problem($"can't read the day in \"{value}\" (write it like Day 2 - 3rd)");
                     }
                 }
@@ -125,6 +141,8 @@ namespace MoonlitTails.Gameplay
                 {
                     Match r;
                     if (key.StartsWith("dialogue before")) visit.Before = value;
+                    else if (key.StartsWith("wrong gift")) s.WrongGift = value;
+                    else if (key.StartsWith("gift model")) visit.GiftModel = value.Trim().ToLowerInvariant();
                     else if ((r = Request.Match(keyRaw)).Success)
                     {
                         string name = Brackets.Replace(value, "").Trim();
@@ -141,6 +159,8 @@ namespace MoonlitTails.Gameplay
                         var n = FirstNumber.Match(value);
                         if (n.Success) visit.GiftPrice = int.Parse(n.Value); else Problem($"Visit {visit.Number}: no number in the gift price");
                     }
+                    else if (key.StartsWith("comes in with"))
+                        visit.Companions.AddRange(NameList.Split(Brackets.Replace(value, "")).Select(n => n.Trim()).Where(n => n.Length > 0));
                     else if (key.Contains("buys")) visit.GiftBought = value;
                     else if (key.Contains("declines") || key.Contains("cannot afford")) visit.GiftDeclined = value;
                     else if ((r = Closing.Match(keyRaw)).Success)
@@ -154,6 +174,7 @@ namespace MoonlitTails.Gameplay
                     if (key.Contains("1 mistake")) s.Mistakes[0] = value;
                     else if (key.Contains("2 mistake")) s.Mistakes[1] = value;
                     else if (key.Contains("too many")) s.Mistakes[2] = value;
+                    else if (key.StartsWith("wrong gift")) s.WrongGift = value;
                 }
             }
 
@@ -200,11 +221,12 @@ namespace MoonlitTails.Gameplay
 
     /// <summary>
     /// Who comes in on which day, built from every script's appearances. Each day's queue is sorted by place; characters
-    /// with the same place come in together and sit side by side (at most <see cref="MaxTogether"/>).
+    /// with the same place come in together and sit side by side (at most <see cref="MaxTogether"/>, counting anyone who
+    /// only comes in with them), in the order their "served first / second…" notes say (else by file name).
     /// </summary>
     public sealed class StorySchedule
     {
-        public const int MaxTogether = 2;
+        public const int MaxTogether = 3;
 
         public sealed class Entry
         {
@@ -219,10 +241,10 @@ namespace MoonlitTails.Gameplay
 
         public static StorySchedule Build(IEnumerable<StoryScript> scripts, List<string> problems)
         {
-            var all = new List<(int day, int place, Entry e)>();
+            var all = new List<(int day, int place, int turn, Entry e)>();
             foreach (var s in scripts)
                 for (int i = 0; i < Math.Min(s.Appearances.Count, s.Visits.Count); i++)
-                    all.Add((s.Appearances[i].day, s.Appearances[i].place, new Entry { Script = s, Visit = i }));
+                    all.Add((s.Appearances[i].day, s.Appearances[i].place, s.Appearances[i].turn, new Entry { Script = s, Visit = i }));
 
             var schedule = new StorySchedule();
             if (all.Count == 0) return schedule;
@@ -232,9 +254,11 @@ namespace MoonlitTails.Gameplay
                 var groups = new List<List<Entry>>();
                 foreach (var place in all.Where(a => a.day == d).GroupBy(a => a.place).OrderBy(g => g.Key))
                 {
-                    var together = place.Select(a => a.e).ToList();
+                    var together = place.OrderBy(a => a.turn == 0 ? int.MaxValue : a.turn).Select(a => a.e).ToList();   // stable: file order otherwise
                     if (together.Count > MaxTogether)
                         problems?.Add($"Day {d}, place {place.Key}: {together.Count} characters at once; only {MaxTogether} fit side by side, so the rest come in after");
+                    else if (together.Count + together.Sum(e => e.Data.Companions.Count) > MaxTogether)
+                        problems?.Add($"Day {d}, place {place.Key}: with the people who only come in with them that's more than {MaxTogether}; the extra ones stay out");
                     for (int i = 0; i < together.Count; i += MaxTogether)
                         groups.Add(together.Skip(i).Take(MaxTogether).ToList());
                 }
