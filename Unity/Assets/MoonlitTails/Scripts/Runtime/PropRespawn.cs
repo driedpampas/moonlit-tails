@@ -55,6 +55,7 @@ namespace MoonlitTails
         Rigidbody body;
         XRBaseInteractable grab;
         DrinkContainer container;
+        bool glassware;
         bool homeNextStep;
         Coroutine pendingSnap;
         LayerMask excludedWhenFree;
@@ -68,6 +69,8 @@ namespace MoonlitTails
         public bool IsHeld => grab && grab.isSelected;
         /// <summary>True for a glass or mixing vessel with liquid inside: reset/floor-catch sends it to the front counter.</summary>
         public bool KeepOnFrontBar => container && !container.IsEmpty;
+        /// <summary>A glass or a bottle: it shatters when it falls on the floor and clinks when it snaps into place.</summary>
+        public bool IsGlassware => glassware;
 
         /// <summary>
         /// Stuck to something else right now (a fruit slice on a glass's rim, a cap on the shaker): it moves with that,
@@ -96,6 +99,7 @@ namespace MoonlitTails
             excludedWhenFree = body.excludeLayers;
             grab = GetComponent<XRBaseInteractable>();
             container = GetComponent<DrinkContainer>();
+            glassware = (container && container.IsGlass) || GetComponent<IngredientSource>();
             if (!space) space = transform.parent;
             RememberHome();
             if (grab)
@@ -139,7 +143,10 @@ namespace MoonlitTails
             if (container && ServeStation.IsOnAnyCoaster(container)) yield break;
             if (!body.isKinematic && body.linearVelocity.sqrMagnitude > 1.5f * 1.5f) yield break;
             if (Vector3.Distance(transform.position, HomePosition) <= snapRadius * 1.5f)
+            {
                 SendHome();
+                if (glassware) BarAudio.PlayGlassSnap(HomePosition);
+            }
         }
 
         /// <summary>Letting go right now would snap it back into its Default Slot.</summary>
