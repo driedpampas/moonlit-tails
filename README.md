@@ -98,15 +98,32 @@ AI was used for:
 - the day break and store
 - automated tests, builds and docs
 
+## Milestone 6 (Dec 8 – Dec 14, 2026)
+
+The story, gifts and reactions are on `main` ([PR #7](https://github.com/driedpampas/moonlit-tails/pull/7)); the new sounds are on the [music-sfx](https://github.com/driedpampas/moonlit-tails/tree/music-sfx) branch.
+
+- The full story: all 10 characters follow their scripts over 5 days ([format](Docs/Characters/STORY_FORMAT.md)). Up to three customers sit together, and friends can come in with them without ordering (Razor and Sniper with Sabre on Day 1)
+- Six new customers: Razor, Sniper, Haon, Hajun, Apollo and Valor, each with their own model and toon look
+- Gifts you hand over: very low-poly gift models spin in the store; once bought they wait on a shelf under the recipe board. Put one on a customer's coaster and ring the bell: the right person thanks you and tips double, anyone else says their "wrong gift" line. Gift names in the store are colour-coded per character
+- Customer reactions from our own model: a fine-tuned Gemma 3 1B writes short in-character lines when you wave, spill, drop a glass or serve a drink. It runs on one of our PCs and the game reaches it through a Cloudflare tunnel; without it the game uses 13,683 shipped lines. All characters and events it understands: [Docs/REACTION_MODEL.md](Docs/REACTION_MODEL.md). Model and setup guide: [model-v3 release](https://github.com/driedpampas/moonlit-tails/releases/tag/model-v3); server: [Tools/reaction-gateway](Tools/reaction-gateway/README.md)
+- Hover outlines on props and buttons, bottle tags you can read from far away, liquid that follows the container's shape, and the Stir Cup is now a mixing glass
+- New music and sound effects: a second bar song, shop music, night ambience, door, footsteps, distance grab, glass shatter and snap, ice, garnish pop, purchase and end of day
+
+AI was used for:
+- training and testing the reaction model, the gateway and the game's reaction code
+- the six new characters' setup, groups of three, and the gift models and hand-over
+- automated tests, builds and docs
+
 ## What's here
 | Folder | What |
 |---|---|
 | `Unity/` | The Unity project (Unity **6000.3.25f1**, URP, OpenXR hand tracking). Open this folder in Unity Hub. |
-| `Docs/` | `LAB_SETUP.md`: how to run the scene on the Quest 2 over Link, move things, and rebuild. `DRINK_GAME.md`: how drinks are made, the rules, and how to test them. `BAR_PIECES.md`: how the bar is split into pieces and how to change them. `MENU_AND_CHARACTERS.md`: all ingredients, recipes and characters. `Characters/`: one page per character, and the blank character sheet. |
+| `Docs/` | `LAB_SETUP.md`: how to run the scene on the Quest 2 over Link, move things, and rebuild. `DRINK_GAME.md`: how drinks are made, the rules, and how to test them. `BAR_PIECES.md`: how the bar is split into pieces and how to change them. `MENU_AND_CHARACTERS.md`: all ingredients, recipes and characters. `REACTION_MODEL.md`: every character and event the reaction model understands, and which game actions use it. `Characters/`: one page per character, the story scripts' format, and the blank character sheet. |
 | `Tests/` | Tests for the drink rules (`dotnet run` in `Tests/DrinkRules.Tests`). |
+| `Tools/reaction-gateway/` | The small server that lets the game get reaction lines from the model on one of our PCs ([how to run it](Tools/reaction-gateway/README.md)). |
 | `Art/` | Blender sources. `Art/Bar/` has the bar `.blend`, the scripts that built it, and `split_bar.py`, which exports it as separate pieces. See `Docs/BAR_PIECES.md`. |
 
-The current scene is `Unity/Assets/MoonlitTails/Scenes/MoonlitBar_VR.unity`. It's the bar with five customers and grabbable, throwable props, and the drink game. Everything in it is placed by hand in the Editor.
+The current scene is `Unity/Assets/MoonlitTails/Scenes/MoonlitBar_VR.unity`. It's the bar with ten customers, grabbable, throwable props, the drink game and the gift shelf. Everything in it is placed by hand in the Editor.
 
 ## Getting the project (first time)
 1. Install **Git LFS** once, if you don't have it: https://git-lfs.com, then run `git lfs install`. Models and textures are stored with LFS, so without it they arrive as tiny text files.
