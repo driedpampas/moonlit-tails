@@ -245,6 +245,22 @@ namespace MoonlitTails.EditorTools
                 Expect(Heard("pop", mark).Count == 1, "a garnish sticking to the glass pops");
             }));
 
+            // ---- the shaker cap: on, then off at a lower pitch
+            list.Add(Do(0.1f, "shaker cap", () =>
+            {
+                var cap = UnityEngine.Object.FindFirstObjectByType<ContainerCap>();
+                var shaker = DrinkContainer.All.FirstOrDefault(c => c.NeedsCap);
+                if (!cap || !shaker) { Expect(false, "found the shaker and its cap"); return; }
+                float t0 = Time.time;
+                cap.PutOn(shaker);
+                var on = Heard("shaker-cap-on", t0);
+                cap.TakeOff();
+                var all = Heard("shaker-cap-on", t0);
+                Expect(on.Count == 1 && Mathf.Approximately(on[0].Pitch, 1f), "putting the cap on plays the cap sound");
+                Expect(all.Count == 2 && all[1].Pitch < 0.95f && all[1].Pitch > 0.6f, $"taking the cap off plays it a little lower ({(all.Count == 2 ? all[1].Pitch : 0f):F2})");
+                cap.GetComponent<PropRespawn>()?.SendHome();
+            }));
+
             // ---- the coaster
             list.Add(Do(0.1f, "coaster", () =>
             {

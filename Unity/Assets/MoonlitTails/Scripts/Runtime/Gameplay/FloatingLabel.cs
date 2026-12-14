@@ -80,6 +80,28 @@ namespace MoonlitTails.Gameplay
             backdropFits = false;
         }
 
+        /// <summary>
+        /// Draws this label over everything else (the subtitle bar uses it, so the bar or a customer can't hide it).
+        /// Gives the label its own copies of its materials.
+        /// </summary>
+        public void DrawOnTop()
+        {
+            const float always = (float)UnityEngine.Rendering.CompareFunction.Always;
+            foreach (var t in content.GetComponentsInChildren<TMP_Text>(true))
+            {
+                var m = t.fontMaterial;   // an instance for this text
+                m.SetFloat("unity_GUIZTestMode", always);
+                m.renderQueue = 4000;
+            }
+            if (backdrop && backdrop.TryGetComponent<Renderer>(out var r) && r.sharedMaterial)
+            {
+                var m = r.material;
+                m.SetFloat("_ZTest", always);
+                m.SetFloat("_ZTestMode", always);
+                m.renderQueue = 3999;
+            }
+        }
+
         public void SetTitle(string text)
         {
             if (title.text == text) return;

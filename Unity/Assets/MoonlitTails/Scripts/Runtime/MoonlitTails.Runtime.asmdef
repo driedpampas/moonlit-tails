@@ -4,6 +4,7 @@
     "references": [
         "MoonlitTails.Drinks",
         "Unity.XR.Interaction.Toolkit",
+        "Unity.XR.CoreUtils",
         "Unity.InputSystem",
         "Unity.TextMeshPro",
         "VRCharacters.Runtime"

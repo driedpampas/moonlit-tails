@@ -10,7 +10,7 @@ namespace MoonlitTails.Gameplay.Reactions
     public static class ReactionTags
     {
         /// <summary>The tags a customer is likely to need on a visit: fetched from the server while they walk in.</summary>
-        public static readonly string[] LikelyOnVisit = { "perfect", "refused", "wave", "spill", "dropped_glass", "wrong_glass", "wanted_ice" };
+        public static readonly string[] LikelyOnVisit = { "perfect", "refused", "wave", "headpat", "boop", "spill", "dropped_glass", "wrong_glass", "wanted_ice" };
 
         /// <summary>
         /// The tag for a drink the customer took or refused. Taste problems come first (two axes off in a known

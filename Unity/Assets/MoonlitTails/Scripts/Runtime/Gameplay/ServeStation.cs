@@ -373,6 +373,7 @@ namespace MoonlitTails.Gameplay
             if (!isActiveAndEnabled || Time.time < serveCooldownUntil) return;
             serveCooldownUntil = Time.time + 0.5f;
             BarAudio.PlayBell();
+            if (game) game.BellRinging();
             // the side coasters first, so each customer there gets theirs before the middle one goes to the best match
             var served = new List<(DrinkContainer glass, int slot)>();
             var given = new List<(GiftItem gift, int slot)>();
@@ -387,6 +388,7 @@ namespace MoonlitTails.Gameplay
             {
                 BarAudio.PlayError();
                 info.text = "Put a filled glass (or a gift) on the coaster first";   // stays until what the panel shows changes
+                if (game) game.BellRung(false);
                 return;
             }
             bool anyOk = false, anyRefused = false;
@@ -415,6 +417,7 @@ namespace MoonlitTails.Gameplay
             lastResultUntil = Time.time + 7f;
             shownState = int.MinValue;
             glass = FindGlass();
+            if (game) game.BellRung(true);
         }
 
         // ------------------------------------------------------------------ the coaster

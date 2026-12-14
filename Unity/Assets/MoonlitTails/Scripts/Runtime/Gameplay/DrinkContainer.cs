@@ -313,7 +313,11 @@ namespace MoonlitTails.Gameplay
                 BarAudio.PlayShakerCapOn();
                 Label.Flash(parts.Count == 2 ? "Cap on: shake it!" : "Cap on", GameVisuals.Good);
             }
-            else Label.Flash("Cap off", GameVisuals.Ink, 1.5f);
+            else
+            {
+                BarAudio.PlayShakerCapOff();
+                Label.Flash("Cap off", GameVisuals.Ink, 1.5f);
+            }
         }
 
         public bool TryAdjust(Taste delta, out string message)

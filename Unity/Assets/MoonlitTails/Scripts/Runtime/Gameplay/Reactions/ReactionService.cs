@@ -89,9 +89,27 @@ namespace MoonlitTails.Gameplay.Reactions
             if (Instance && Instance != this) { Destroy(gameObject); return; }
             Instance = this;
             LoadShipped();
-            var cfg = Resources.Load<TextAsset>(ServerResource);
-            if (cfg) UseServers(JsonUtility.FromJson<ServerConfig>(cfg.text));
+            string json = ServerFileNextToGame();
+            if (json == null) { var cfg = Resources.Load<TextAsset>(ServerResource); if (cfg) json = cfg.text; }
+            if (json != null) UseServers(JsonUtility.FromJson<ServerConfig>(json));
             else Checked = true;
+        }
+
+        /// <summary>
+        /// On Windows (and other desktop builds): a server.json next to the game's .exe wins over the one built in, so a
+        /// new tunnel address only needs the file swapped, not a new build. Null when there's none (or on the Quest).
+        /// </summary>
+        static string ServerFileNextToGame()
+        {
+            if (Application.isEditor || Application.platform == RuntimePlatform.Android) return null;
+            try
+            {
+                string path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath) ?? "", "server.json");
+                if (!System.IO.File.Exists(path)) return null;
+                Debug.Log("[Moonlit] Reactions: using the server.json next to the game");
+                return System.IO.File.ReadAllText(path);
+            }
+            catch (Exception e) { Debug.LogWarning("[Moonlit] Reactions: couldn't read the server.json next to the game: " + e.Message); return null; }
         }
 
         void OnDestroy() { if (Instance == this) Instance = null; }
@@ -191,7 +209,8 @@ namespace MoonlitTails.Gameplay.Reactions
             }
             if (!Online)
             {
-                nextCheck = Time.unscaledTime + recheckSeconds;
+                // a brand-new tunnel address can take a minute before the headset can look it up: try more often at first
+                nextCheck = Time.unscaledTime + (Time.unscaledTime < 120f ? Mathf.Min(15f, recheckSeconds) : recheckSeconds);
                 if (!Checked) Debug.Log("[Moonlit] Reactions: no server answered, using the shipped lines");
             }
             Checked = true;

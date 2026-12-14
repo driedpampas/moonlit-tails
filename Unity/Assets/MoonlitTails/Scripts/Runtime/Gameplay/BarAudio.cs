@@ -42,7 +42,7 @@ namespace MoonlitTails.Gameplay
         [Tooltip("Loops all the time, quietly, under the music.")]
         [SerializeField] AudioClip ambienceClip;
         [Range(0f, 1f)]
-        [SerializeField] float ambienceVolume = 0.08f;
+        [SerializeField] float ambienceVolume = 0.5f;
 
         [Header("Sound Effects")]
         [SerializeField] AudioClip clickClip;
@@ -79,14 +79,21 @@ namespace MoonlitTails.Gameplay
         [Tooltip("Each step's pitch is 1 plus or minus up to this much, so no two steps sound quite the same.")]
         [Range(0f, 0.3f)]
         [SerializeField] float footstepPitchVariation = 0.06f;
+        [Tooltip("Footsteps stay at full volume up to this many metres away (customers walk in a few metres from the player).")]
+        [SerializeField] float footstepFullVolumeDistance = 3f;
+
+        [Header("Shaker cap")]
+        [Tooltip("Taking the cap off plays the cap-on sound at this pitch (a little lower).")]
+        [Range(0.5f, 1f)]
+        [SerializeField] float capOffPitch = 0.82f;
 
         [Header("3D sounds")]
         [Tooltip("Sounds played at a spot are at full volume within this many metres, then fade with distance.")]
         [SerializeField] float spatialMinDistance = 1f;
         [Tooltip("Beyond this many metres they don't get any quieter.")]
         [SerializeField] float spatialMaxDistance = 25f;
-        [Tooltip("How far (m) from the hand a grabbed object has to be for the grab to count as a distance grab.")]
-        [SerializeField] float distanceGrabMinimum = 0.3f;
+        [Tooltip("A grab with the far ray (or pinch from across the bar) always whooshes. Any other grab whooshes unless the hand is within this many metres of the object, i.e. right on it.")]
+        [SerializeField] float distanceGrabMinimum = 0.06f;
 
         const int EmitterCount = 12;
 
@@ -94,6 +101,7 @@ namespace MoonlitTails.Gameplay
         AudioSource shopSource;
         AudioSource ambienceSource;
         AudioSource sfxSource;
+        AudioSource pitchedSource;   // one-shots at another pitch (sfxSource's pitch would change every sound on it)
         readonly List<AudioSource> emitters = new List<AudioSource>();
         int nextEmitter;
         readonly List<XRBaseInputInteractor> hands = new List<XRBaseInputInteractor>();
@@ -162,6 +170,7 @@ namespace MoonlitTails.Gameplay
             if (ambienceClip) ambienceSource.Play();
 
             sfxSource = FlatSource(false, 1f);
+            pitchedSource = FlatSource(false, 1f);
 
             for (int i = 0; i < EmitterCount; i++)
             {
@@ -269,13 +278,22 @@ namespace MoonlitTails.Gameplay
         public static void PlayClick() => Play(Instance ? Instance.clickClip : null);
         public static void PlayError() => Play(Instance ? Instance.errorClip : null);
         public static void PlayShakerCapOn() => Play(Instance ? Instance.shakerCapOnClip : null);
+
+        /// <summary>The cap coming off the shaker: the cap-on sound, a little lower.</summary>
+        public static void PlayShakerCapOff()
+        {
+            if (!Instance || !Instance.shakerCapOnClip) return;
+            Instance.pitchedSource.pitch = Instance.capOffPitch;
+            Instance.pitchedSource.PlayOneShot(Instance.shakerCapOnClip);
+            Played?.Invoke(new Sound(Instance.shakerCapOnClip, false, Vector3.zero, Instance.capOffPitch));
+        }
         public static void PlayBell() => Play(Instance ? Instance.bellClip : null);
         public static void PlaySuccess() => Play(Instance ? Instance.successClip : null);
         public static void PlayShopPurchase() => Play(Instance ? Instance.shopPurchaseClip : null);
 
         // ------------------------------------------------------------------ sounds at a spot (3D)
         /// <summary>Plays a clip once at a point in the bar, from the next free emitter (or the oldest one).</summary>
-        static void PlayAt(AudioClip clip, Vector3 at, float volume = 1f, float pitch = 1f)
+        static void PlayAt(AudioClip clip, Vector3 at, float volume = 1f, float pitch = 1f, float fullVolumeWithin = -1f)
         {
             if (!Instance || !clip) return;
             var list = Instance.emitters;
@@ -291,6 +309,7 @@ namespace MoonlitTails.Gameplay
             src.clip = clip;
             src.volume = volume;
             src.pitch = pitch;
+            src.minDistance = fullVolumeWithin > 0f ? fullVolumeWithin : Instance.spatialMinDistance;
             src.Play();
             Played?.Invoke(new Sound(clip, true, at, pitch));
         }
@@ -307,20 +326,32 @@ namespace MoonlitTails.Gameplay
         {
             if (!Instance) return;
             float v = Instance.footstepPitchVariation;
-            PlayAt(Instance.footstepClip, feet, Instance.footstepVolume, 1f + UnityEngine.Random.Range(-v, v));
+            PlayAt(Instance.footstepClip, feet, Instance.footstepVolume, 1f + UnityEngine.Random.Range(-v, v), Instance.footstepFullVolumeDistance);
         }
 
-        /// <summary>A hand or controller grabbed something: the distance-grab sound if it was out of the hand's reach.</summary>
+        /// <summary>
+        /// A hand or controller grabbed something: the distance-grab sound, unless the hand was right on the object. A
+        /// grab through the far ray always counts, however close the object was.
+        /// </summary>
         void OnHandGrabbed(SelectEnterEventArgs args)
         {
             if (!distanceGrabClip || args.interactableObject is not XRGrabInteractable grab) return;
             Vector3 hand = args.interactorObject.transform.position;
+            if (IsFarGrab(args.interactorObject)) { PlayAt(distanceGrabClip, hand); return; }
             float nearest = float.MaxValue;
             foreach (var c in grab.colliders)
                 if (c && c.enabled) nearest = Mathf.Min(nearest, Vector3.Distance(c.bounds.ClosestPoint(hand), hand));
             if (nearest == float.MaxValue) nearest = Vector3.Distance(grab.transform.position, hand);
             if (nearest > distanceGrabMinimum) PlayAt(distanceGrabClip, hand);
         }
+
+        /// <summary>True when the interactor grabbed through its far ray (not by touching).</summary>
+        public static bool IsFarGrab(UnityEngine.XR.Interaction.Toolkit.Interactors.IXRSelectInteractor interactor) => interactor switch
+        {
+            NearFarInteractor nf => nf.selectionRegion.Value == NearFarInteractor.Region.Far,
+            XRRayInteractor => true,
+            _ => false,
+        };
 
         // ------------------------------------------------------------------ loops on a prop
         /// <summary>Creates a looping AudioSource on <paramref name="host"/> for continuous actions (pouring, shaking, stirring).</summary>

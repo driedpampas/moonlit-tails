@@ -71,8 +71,15 @@ namespace MoonlitTails.Gameplay
             public bool Missed { get; internal set; }
             /// <summary>Waved at (and waved back) this visit.</summary>
             public bool WavedThisVisit { get; internal set; }
-            /// <summary>Said something about a mishap this visit (once is enough).</summary>
+            /// <summary>Said something about a mishap this visit.</summary>
             public bool RemarkedThisVisit { get; internal set; }
+            /// <summary>Times they waved back this visit.</summary>
+            public int WavesThisVisit { get; internal set; }
+            /// <summary>When they reached the bar this visit.</summary>
+            public float ArrivedAt { get; internal set; }
+            /// <summary>When they last reacted out loud to something the player did (a wave, a pat, the bell, a mishap...).</summary>
+            public float LastRemarkAt { get; internal set; } = float.NegativeInfinity;
+            internal float lastWaveAt = float.NegativeInfinity, lastTipJarAt = float.NegativeInfinity;
             /// <summary>What they said when they ordered, so a wave hello can keep it on screen.</summary>
             internal string OrderLine;   // the small line under each sentence while they wait (their order)
             /// <summary>Gifts they've been given so far.</summary>
@@ -174,13 +181,40 @@ namespace MoonlitTails.Gameplay
         [SerializeField] GiftShelf giftShelf;
         [Tooltip("Where the player stands (MK_PlayerStart).")]
         [SerializeField] Transform playerSpot;
-        [Tooltip("Waving at a customer: an empty hand raised to head height, swinging side to side. They smile and say hi, once a visit.")]
+        [Tooltip("Waving at a customer: an empty hand raised to about shoulder height, swinging side to side. They smile and say hi.")]
         [SerializeField] WaveDetector wave = new WaveDetector();
         [SerializeField] string[] waveHellos = { "Hi!", "Oh, hi!", "Hey there!" };
+        [Tooltip("After waving back, a customer waves back again only after this many seconds. The third wave in a visit gets a 'hi again'.")]
+        [SerializeField] float waveAgainSeconds = 20f;
+        [Tooltip("Patting a customer's head or booping their nose with an empty hand.")]
+        [SerializeField] CustomerTouch touch = new CustomerTouch();
         [Tooltip("Customers word their reactions (wave, mishaps, drinks outside their story) with the reaction model: live lines from the team's server when it answers, otherwise the lines shipped in Resources/Reactions. Story lines are never replaced.")]
         [SerializeField] bool useReactionModel = true;
-        [Tooltip("Chance a customer says something about a spill or a dropped prop (once a visit). They always make a face.")]
-        [Range(0f, 1f)] [SerializeField] float mishapRemarkChance = 0.6f;
+        [Tooltip("Chance a customer says something about a spill or a dropped prop. They always make a face.")]
+        [Range(0f, 1f)] [SerializeField] float mishapRemarkChance = 1f;
+        [Tooltip("Seconds between remarks about spills and dropped props (the customer who spoke up least recently says the next one).")]
+        [SerializeField] float mishapRemarkGap = 8f;
+
+        [Header("Bell reactions")]
+        [Tooltip("This many rings within Bell Spam Seconds is ringing it too much.")]
+        [SerializeField] int bellSpamRings = 3;
+        [SerializeField] float bellSpamSeconds = 4f;
+        [Tooltip("A ring within this many seconds of a customer reaching the bar welcomes them.")]
+        [SerializeField] float bellWelcomeSeconds = 3f;
+        [Tooltip("Seconds between remarks about the bell.")]
+        [SerializeField] float bellRemarkGap = 15f;
+
+        [Header("Tip jar")]
+        [Tooltip("Where the tip jar stands once bought, from the middle coaster: x along the counter, z towards the customers.")]
+        [SerializeField] Vector3 tipJarOffset = new Vector3(-0.8f, 0f, 0f);
+        [Tooltip("Shaking the jar gets a remark from the nearest customer within this many metres.")]
+        [SerializeField] float tipJarReach = 1.5f;
+        [Tooltip("Seconds before the same customer reacts to the jar again.")]
+        [SerializeField] float tipJarRemarkGap = 10f;
+
+        [Header("Subtitles")]
+        [Tooltip("What customers say, low in your view: when their speech bubble is out of sight (the default), always, or never.")]
+        [SerializeField] Subtitles.Mode subtitles = Subtitles.Mode.WhenBubbleHidden;
         [SerializeField] IceScoop iceScoop;
         [Tooltip("Pressing it puts every prop back where it started.")]
         [SerializeField] XRBaseInteractable resetButton;
@@ -220,6 +254,12 @@ namespace MoonlitTails.Gameplay
         public GiftShelf Shelf => giftShelf;
         public Transform PlayerSpot => playerSpot;
         public WaveDetector Wave => wave;
+        /// <summary>The player's hands (shared by waving, head pats and boops).</summary>
+        public PlayerHands Hands => hands;
+        public CustomerTouch Touch => touch;
+        /// <summary>The tip jar on the counter, once bought (else null).</summary>
+        public TipJar TipJarProp => tipJar;
+        public Subtitles SubtitleBar => subtitleBar;
         public IceScoop IceScoop => iceScoop;
         public Transform MenuBoardText => menuBoardText;
         public Transform ResetButtonObject => resetButton ? resetButton.transform : null;
@@ -251,6 +291,12 @@ namespace MoonlitTails.Gameplay
         readonly Dictionary<int, (string name, string key)> shelfView = new Dictionary<int, (string, string)>();
         readonly Dictionary<Transform, FloatingLabel> ticketLabels = new Dictionary<Transform, FloatingLabel>();
         FloatingLabel dayCard;
+        readonly PlayerHands hands = new PlayerHands();
+        readonly List<float> bellRings = new List<float>();
+        readonly List<int> talkingAtRing = new List<int>();
+        float lastBellRemark = float.NegativeInfinity, lastMishapRemark = float.NegativeInfinity;
+        TipJar tipJar;
+        Subtitles subtitleBar;
 
         static readonly Regex PlayerWord = new Regex(@"\(player(?: name)?\)", RegexOptions.IgnoreCase);
 
@@ -258,6 +304,8 @@ namespace MoonlitTails.Gameplay
         void Start()
         {
             rng = new System.Random();
+            wave.Hands = hands;
+            if (subtitles != Subtitles.Mode.Off) subtitleBar = Subtitles.Create(subtitles);
             if (useReactionModel) ReactionService.Ensure();   // loads the shipped lines and looks for the server early
             glasses = FindObjectsByType<DrinkContainer>(FindObjectsSortMode.None).Where(c => c.IsGlass && !string.IsNullOrEmpty(c.variant))
                 .GroupBy(c => c.variant).Select(g => new GlassVariant(g.Key, g.First().length)).OrderBy(g => g.Name).ToList();
@@ -422,6 +470,7 @@ namespace MoonlitTails.Gameplay
             PlayCues();
             PlayTalk();
             WatchForWave();
+            WatchForTouch();
             switch (Phase)
             {
                 case Visit.Away: if (Time.time >= phaseUntil) ComeIn(); break;
@@ -593,7 +642,11 @@ namespace MoonlitTails.Gameplay
             return here[0];
         }
 
-        public void AddTipBonus(int coins) => TipBonus += Mathf.Max(0, coins);
+        public void AddTipBonus(int coins)
+        {
+            TipBonus += Mathf.Max(0, coins);
+            EnsureTipJar();
+        }
 
         /// <summary>The answer a character gave on their choice visit (the label of the drink served, e.g. "Sweet"), or null.</summary>
         public string StoryAnswer(string character) => answers.TryGetValue(character, out var a) ? a : null;
@@ -672,6 +725,9 @@ namespace MoonlitTails.Gameplay
                 c.Ticket = TicketFor(c.Slot) ? TicketLabel(TicketFor(c.Slot)) : TicketLabel(c.TicketSpot);
                 c.Arrived = c.walking = c.outside = c.GotGift = false;
                 c.WavedThisVisit = c.RemarkedThisVisit = false;
+                c.WavesThisVisit = 0;
+                c.LastRemarkAt = c.lastWaveAt = c.lastTipJarAt = float.NegativeInfinity;
+                touch.Forget(c.Body);
                 c.OrderLine = null;
                 c.cues.Clear();
                 StopTalking(c);
@@ -705,6 +761,7 @@ namespace MoonlitTails.Gameplay
                 }
                 if (!Walk(c, +1)) continue;
                 c.Arrived = true;
+                c.ArrivedAt = Time.time;
                 if (!c.Companion) { Order(i); continue; }
                 if (playerSpot) c.Body.rotation = Quaternion.LookRotation(Flat(playerSpot.position - c.Body.position));
                 if (Phase == Visit.WalkingIn) Phase = Visit.AtBar;
@@ -837,33 +894,161 @@ namespace MoonlitTails.Gameplay
         }
 
         /// <summary>
-        /// While customers walk in or wait at the bar, a wave makes them smile and say hi, once a visit. Cheap: only
-        /// two hand positions a frame, and nothing at all once they've all waved back.
+        /// While customers are in the bar (walking in, waiting, or served), a wave makes them smile and say hi; they
+        /// wave back again after <see cref="waveAgainSeconds"/>. Cheap: only two hand positions a frame, and nothing at
+        /// all while nobody would wave back.
         /// </summary>
         void WatchForWave()
         {
-            if (party.Count == 0 || (Phase != Visit.WalkingIn && Phase != Visit.AtBar)) return;
-            bool someoneLeft = false;
-            foreach (int i in party) if (!states[i].WavedThisVisit && states[i].Body.gameObject.activeSelf) someoneLeft = true;
-            if (!someoneLeft || !wave.Tick(Time.time)) return;
+            if (party.Count == 0 || (Phase != Visit.WalkingIn && Phase != Visit.AtBar && Phase != Visit.Served)) return;
+            bool someone = false;
+            foreach (int i in party) if (states[i].Body.gameObject.activeSelf && CanWaveBack(states[i])) someone = true;
+            if (!someone || !wave.Tick(Time.time)) return;
             foreach (int i in party) if (states[i].Body.gameObject.activeSelf) WaveBack(i);
         }
 
-        /// <summary>The customer waves back: a happy face and a hello (their order stays in the bubble). Used by tests too.</summary>
+        bool CanWaveBack(SeatState c) => !c.WavedThisVisit || Time.time - c.lastWaveAt >= waveAgainSeconds;
+
+        /// <summary>
+        /// The customer waves back: a happy face and a hello (their order stays in the bubble). The third wave in a visit
+        /// gets a "hi again". Used by tests too.
+        /// </summary>
         public void WaveBack(int seat)
         {
             var c = states[seat];
-            if (c.WavedThisVisit) return;
+            if (!CanWaveBack(c)) return;
             c.WavedThisVisit = true;
+            c.lastWaveAt = c.LastRemarkAt = Time.time;
+            c.WavesThisVisit++;
             c.cues.Clear();
             Face(seat, Expression.Happy, 2.5f);
-            string hi = React(c, "wave") ?? (waveHellos.Length > 0 ? Pick(waveHellos) : "Hi!");
-            // the hello goes in front of what they were saying, which then starts again
+            string hi = React(c, c.WavesThisVisit >= 3 ? "wave_again" : "wave") ?? (waveHellos.Length > 0 ? Pick(waveHellos) : "Hi!");
+            SayFirst(c, hi);
+        }
+
+        /// <summary>
+        /// Says a line in front of whatever the customer was saying (which then starts again from that sentence).
+        /// </summary>
+        void SayFirst(SeatState c, string line)
+        {
             if (c.Talking && c.talkCurrent != null) c.talk.Insert(0, (c.talkCurrent, SentenceSeconds(c.talkCurrent)));
             if (!c.Talking) { c.talkColor = GameVisuals.Ink; c.talkFooter = c.OrderLine; }
-            c.talk.Insert(0, (hi, hi.Length > 12 ? SentenceSeconds(hi) : 1.6f));
+            c.talk.Insert(0, (line, line.Length > 12 ? SentenceSeconds(line) : 1.6f));
             c.talkNext = 0f;
             PlayTalk();
+        }
+
+        /// <summary>
+        /// A customer at the bar reacts out loud to something the player did: a face, then a line from the reaction model
+        /// for <paramref name="tag"/> (see Docs/REACTION_MODEL.md), said before whatever they were saying. False if they
+        /// aren't at the bar or have no line for it (the face still shows).
+        /// </summary>
+        public bool Remark(int seat, string tag, Expression face, float faceSeconds)
+        {
+            if (seat < 0 || seat >= states.Count || !party.Contains(seat)) return false;
+            var c = states[seat];
+            if (!c.Arrived) return false;
+            c.cues.Clear();
+            Face(seat, face, faceSeconds);
+            c.LastRemarkAt = Time.time;
+            string line = React(c, tag);
+            if (string.IsNullOrEmpty(line)) return false;
+            SayFirst(c, line);
+            return true;
+        }
+
+        /// <summary>The customer at the bar who spoke up least recently, or -1.</summary>
+        int LeastRecentlyRemarked()
+        {
+            int who = -1;
+            foreach (int i in party)
+            {
+                var c = states[i];
+                if (!c.Arrived || !c.Body.gameObject.activeSelf) continue;
+                if (who < 0 || c.LastRemarkAt < states[who].LastRemarkAt) who = i;
+            }
+            return who;
+        }
+
+        /// <summary>Head pats and boops on the customers at the bar.</summary>
+        void WatchForTouch()
+        {
+            if (party.Count == 0 || (Phase != Visit.AtBar && Phase != Visit.Served)) return;
+            hands.Tick(Time.time);
+            foreach (int i in party)
+            {
+                var c = states[i];
+                if (!c.Arrived || !c.Face || !c.Body.gameObject.activeSelf) continue;
+                var kind = touch.Tick(Time.time, Time.deltaTime, hands, c.Body, c.Face);
+                if (kind == CustomerTouch.Kind.HeadPat) Remark(i, "headpat", Expression.Happy, 2.5f);
+                else if (kind == CustomerTouch.Kind.Boop)
+                {
+                    Remark(i, "boop", Expression.Shocked, 0.8f);
+                    c.cues.Add((Time.time + 0.8f, Expression.Happy, 2f));
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------ the bell
+        /// <summary>Called by the serve station as the bell rings, before anything is served.</summary>
+        public void BellRinging()
+        {
+            talkingAtRing.Clear();
+            foreach (int i in party) if (states[i].Arrived && states[i].Talking) talkingAtRing.Add(i);
+        }
+
+        /// <summary>
+        /// Called by the serve station after a ring. Ringing it 3 times in 4 seconds, while a customer talks (and nothing
+        /// was served), or as a customer reaches the bar gets a remark, at most one every <see cref="bellRemarkGap"/> seconds.
+        /// </summary>
+        public void BellRung(bool servedSomething)
+        {
+            float now = Time.time;
+            bellRings.Add(now);
+            while (bellRings.Count > 0 && now - bellRings[0] > bellSpamSeconds) bellRings.RemoveAt(0);
+            if (party.Count == 0 || (Phase != Visit.AtBar && Phase != Visit.Served) || now - lastBellRemark < bellRemarkGap) return;
+            string tag = null;
+            int who = -1;
+            var face = Expression.SideEye;
+            if (bellRings.Count >= bellSpamRings) { tag = "bell_spam"; who = LeastRecentlyRemarked(); }
+            if (tag == null && !servedSomething)
+                foreach (int i in party)
+                    if (states[i].Arrived && now - states[i].ArrivedAt <= bellWelcomeSeconds) { tag = "bell_welcome"; who = i; face = Expression.Happy; break; }
+            if (tag == null && !servedSomething)
+                foreach (int i in talkingAtRing)
+                    if (party.Contains(i) && states[i].Arrived) { tag = "bell_interrupt"; who = i; face = Expression.Confused; break; }
+            if (tag == null || who < 0) return;
+            if (!Remark(who, tag, face, 2f)) return;
+            lastBellRemark = now;
+            if (tag == "bell_spam") bellRings.Clear();
+        }
+
+        // ------------------------------------------------------------------ the tip jar
+        /// <summary>Puts the tip jar on the counter once it's been bought (does nothing before, or if it's there).</summary>
+        void EnsureTipJar()
+        {
+            if (tipJar || TipBonus <= 0 || !serve || !serve.ServeSpot) return;
+            var spot = serve.ServeSpot;
+            Vector3 at = spot.position + spot.right * tipJarOffset.x + spot.up * tipJarOffset.y + spot.forward * tipJarOffset.z;
+            tipJar = TipJar.Make(this, at, Quaternion.LookRotation(Flat(-spot.forward)), spot.root);
+        }
+
+        /// <summary>The player shook the tip jar at the customers: the nearest one says something (once in a while).</summary>
+        public void TipJarShaken(Vector3 at)
+        {
+            if (party.Count == 0 || (Phase != Visit.AtBar && Phase != Visit.Served)) return;
+            float now = Time.time, best = tipJarReach;
+            int who = -1;
+            foreach (int i in party)
+            {
+                var c = states[i];
+                if (!c.Arrived || !c.Body.gameObject.activeSelf || now - c.lastTipJarAt < tipJarRemarkGap) continue;
+                float d = Vector3.Distance(Flat(at), Flat(c.Body.position));
+                if (d < best) { best = d; who = i; }
+            }
+            if (who < 0) return;
+            states[who].lastTipJarAt = now;
+            if (Remark(who, "tip_begging", Expression.SideEye, 1.2f)) states[who].cues.Add((now + 1.2f, Expression.Happy, 2f));
         }
 
         /// <summary>Everyone is served and has said their line: they head back out, one after the other.</summary>
@@ -985,18 +1170,12 @@ namespace MoonlitTails.Gameplay
         {
             if (Phase != Visit.AtBar && Phase != Visit.Served) return;
             foreach (int i in party) if (states[i].Arrived) Face(i, Expression.Shocked, 2f);
-            if (reaction == null || rng.NextDouble() > mishapRemarkChance) return;
-            // one customer who isn't talking and hasn't remarked yet says something about it
-            foreach (int i in party)
-            {
-                var c = states[i];
-                if (!c.Arrived || c.Talking || c.RemarkedThisVisit) continue;
-                string line = React(c, reaction);
-                if (line == null) return;
-                c.RemarkedThisVisit = true;
-                Speak(i, line, GameVisuals.Ink, 0f, c.OrderLine);
-                return;
-            }
+            if (reaction == null || Time.time - lastMishapRemark < mishapRemarkGap || rng.NextDouble() > mishapRemarkChance) return;
+            // the customer who spoke up least recently says something about it, before whatever they were saying
+            int who = LeastRecentlyRemarked();
+            if (who < 0 || !Remark(who, reaction, Expression.Shocked, 2f)) return;
+            states[who].RemarkedThisVisit = true;
+            lastMishapRemark = Time.time;
         }
 
         /// <summary>The reaction model's line for this customer and event (live or shipped), or null to keep the game's own line.</summary>
@@ -1132,6 +1311,7 @@ namespace MoonlitTails.Gameplay
                 Say(party[p], shown, c.talkColor, last ? seconds + 1.5f : seconds + 0.5f);
                 c.talkCurrent = text;
                 if (text.Length > 0 && c.Voice) c.Voice.Say(text);
+                if (text.Length > 0 && subtitleBar) subtitleBar.Said(c.Bubble, GameVisuals.Named(c.Profile), text, last ? seconds + 1.5f : seconds + 0.5f);
                 c.talkNext = Time.time + seconds;
                 c.talkEnds = Time.time + seconds;
             }

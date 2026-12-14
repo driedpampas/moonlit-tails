@@ -1099,13 +1099,13 @@ MonoBehaviour:
     swing: 0.07
     turnsNeeded: 2
     window: 1.5
-    belowEyes: 0.2
+    belowEyes: 0.35
   waveHellos:
   - Hi!
   - Oh, hi!
   - Hey there!
   useReactionModel: 1
-  mishapRemarkChance: 0.6
+  mishapRemarkChance: 1
   iceScoop: {fileID: 363945437933981323}
   resetButton: {fileID: 1646573868}
   menuBoardText: {fileID: 4190725687814370401}
@@ -1150,7 +1150,7 @@ MonoBehaviour:
   shopMusicVolume: 0.2
   musicFadeSeconds: 2
   ambienceClip: {fileID: 8300000, guid: 0a177ae0d62548b9b41db273501441b4, type: 3}
-  ambienceVolume: 0.08
+  ambienceVolume: 0.5
   clickClip: {fileID: 8300000, guid: 20faf03605f8cf946b7c5b62d059c439, type: 3}
   errorClip: {fileID: 8300000, guid: f8a03cadacba62b4785ff3babe0a134e, type: 3}
   pourClip: {fileID: 8300000, guid: ead93b4fbb8c3d74f9fa8c7b62672529, type: 3}
@@ -1173,7 +1173,7 @@ MonoBehaviour:
   footstepPitchVariation: 0.06
   spatialMinDistance: 1
   spatialMaxDistance: 25
-  distanceGrabMinimum: 0.3
+  distanceGrabMinimum: 0.06
 --- !u!114 &166716478
 MonoBehaviour:
   m_ObjectHideFlags: 0

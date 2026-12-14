@@ -47,20 +47,33 @@ Any other name is not supported: the model makes up a generic voice.
 Only these moments ask the model for a line. Everything else in the full list below is understood by the model
 but not hooked up in the game yet.
 
+Everything customers say is also shown as subtitles low in the player's view while their speech bubble is out of sight
+(the Drink Game's Subtitles setting: Off, When Bubble Hidden, or Always).
+
 | In the game | Tag sent | Where |
 |---|---|---|
-| You wave at a customer | `wave` | `DrinkGame.WaveBack` |
-| You spill a drink on the counter | `spill` (60% chance one customer remarks) | `DrinkContainer` → `Mishaps` |
-| A glass or bottle hits the floor | `dropped_glass` (60% chance) | `FloorCatch` → `Mishaps` |
+| You wave at a customer (empty hand, about shoulder height or higher, swinging side to side) | `wave`; the third wave in a visit gets `wave_again`. They wave back again after 20 s | `DrinkGame.WaveBack`, `WaveDetector` |
+| You pat a customer's head (empty hand over the head, moving, for half a second) | `headpat` (once every 6 s per customer) | `CustomerTouch` |
+| You boop a customer's nose (fingertip, or controller tip, pushed onto it) | `boop` (once every 6 s per customer) | `CustomerTouch` |
+| You ring the bell 3 times within 4 seconds | `bell_spam` | `DrinkGame.BellRung` |
+| You ring the bell as a customer reaches the bar | `bell_welcome` | `DrinkGame.BellRung` |
+| You ring the bell while a customer talks, with nothing to serve | `bell_interrupt` | `DrinkGame.BellRung` |
+| You shake the tip jar (once bought, it stands on the counter) | `tip_begging` from the nearest customer (once every 10 s each) | `TipJar` |
+| You spill a drink on the counter | `spill` | `DrinkContainer` → `Mishaps` |
+| A glass or bottle hits the floor | `dropped_glass` | `FloorCatch` → `Mishaps` |
 | A drink is refused (3+ penalties) | `refused` (only if the story script has no line for it) | `DrinkGame` serve |
 | A drink is accepted, after the story is over (day 6 on) | `perfect`, a taste tag, `wrong_glass`, `wanted_ice` / `unwanted_ice`, `wrong_garnish`, `wanted_layered` / `wanted_mixed` | `ReactionTags.ForServe` |
+
+Bell remarks come at most once every 15 seconds. Spills and drops get a remark every time, at least 8 seconds apart,
+from the customer who spoke up least recently. A remark is said before whatever the customer was saying, which then
+carries on.
 
 During the 5 story days, served drinks use the writers' lines from the story scripts instead.
 For a taste problem the game picks one tag: a known pair of problems gets its combined tag (`harsh`, `cloying`,
 `sharp`, `watery`, `overpowering`, `muddled`), otherwise the biggest single one. Off by 1 is `_slightly`, 2 or more is `_very`.
 
 **Where the line comes from:** while a customer walks in, the game asks the server for a few lines for the likely
-tags (`perfect`, `refused`, `wave`, `spill`, `dropped_glass`, `wrong_glass`, `wanted_ice`), so they show instantly.
+tags (`perfect`, `refused`, `wave`, `headpat`, `boop`, `spill`, `dropped_glass`, `wrong_glass`, `wanted_ice`), so they show instantly.
 With no server (or no line ready yet) it uses the 13,683 shipped lines in `Resources/Reactions/reaction_bank.json`.
 
 ## All 137 tags the model understands

@@ -10,17 +10,17 @@ param(
 )
 $here = $PSScriptRoot
 Start-Process -WindowStyle Minimized $LlamaServer -ArgumentList "-m `"$Model`" --host 127.0.0.1 --port 8080 -t 4 -np 2 -c 2048 --no-webui"
-do { Start-Sleep 1 } until ((try { (Invoke-WebRequest http://127.0.0.1:8080/health -UseBasicParsing -TimeoutSec 2).StatusCode } catch { 0 }) -eq 200)
+do { Start-Sleep 1 } until ($(try { (Invoke-WebRequest http://127.0.0.1:8080/health -UseBasicParsing -TimeoutSec 2).StatusCode } catch { 0 }) -eq 200)
 Start-Process -WindowStyle Minimized python -ArgumentList "-u gateway.py" -WorkingDirectory $here
 $keyFile = Join-Path $here "gateway_key.txt"
 do { Start-Sleep 1 } until (Test-Path $keyFile)
 $log = Join-Path $here "tunnel.log"
 Remove-Item $log -ErrorAction SilentlyContinue
-Start-Process -WindowStyle Minimized $Cloudflared -ArgumentList "tunnel --no-autoupdate --url http://127.0.0.1:8787" -RedirectStandardError $log
+Start-Process -WindowStyle Minimized $Cloudflared -ArgumentList "tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:8787" -RedirectStandardError $log
 do { Start-Sleep 1; $url = (Select-String -Path $log -Pattern 'https://[a-z0-9-]+\.trycloudflare\.com' -ErrorAction SilentlyContinue | Select-Object -First 1).Matches.Value } until ($url)
 $url | Set-Content (Join-Path $here "tunnel_url.txt")
 $key = (Get-Content $keyFile).Trim()
 $cfg = Join-Path $UnityProject "Assets\MoonlitTails\Resources\Reactions\server.json"
-if (Test-Path (Split-Path $cfg)) { "{`"urls`":[`"$url`"],`"key`":`"$key`"}" | Set-Content -Encoding utf8 $cfg }
+if (Test-Path (Split-Path $cfg)) { [IO.File]::WriteAllText($cfg, "{`"urls`":[`"$url`"],`"key`":`"$key`"}")   # no BOM }
 Write-Host "Reaction server up: $url"
 Write-Host "Game config written to $cfg (rebuild the APK to use a new URL)."
