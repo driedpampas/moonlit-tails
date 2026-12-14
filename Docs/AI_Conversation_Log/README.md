@@ -19,3 +19,7 @@ One file per conversation:
 9. [Character sheets, their drinks and quests](09_2026-11-09_character-sheets-drinks-and-quests.md) · 2026-11-09
 10. [Script audit, hand-editable refactor, PCVR builds & playtest fixes](10_2026-11-09_script-audit-and-the-hand-editable-refactor.md) · 2026-11-09 – 2026-11-23
 11. [Game loop, Quest 2 performance, bar layout, shaker cap and builds](11_2026-11-02_game-loop-quest-2-performance-bar-layout-shaker-cap-and-builds.md) · 2026-11-02 – 2026-11-23 (continues entry 2)
+12. [Liquid shapes inside containers, and pushing the work](12_2026-12-10_liquid-shapes-inside-containers-and-pushing-the-work.md) · 2026-12-10 – 2026-12-11
+13. [Checking for new pushes and merging into full-story](13_2026-12-13_checking-for-new-pushes-and-merging-into-full-story.md) · 2026-12-13
+14. [Sound implementation, test and PR](14_2026-12-13_sound-implementation-test-and-pr.md) · 2026-12-13
+15. [Switching to main and the Milestone 6 video link](15_2026-12-14_switching-to-main-and-the-milestone-6-video-link.md) · 2026-12-14
