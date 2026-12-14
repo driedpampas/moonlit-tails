@@ -100,7 +100,8 @@ AI was used for:
 
 ## Milestone 6 (Dec 8 – Dec 14, 2026)
 
-The story, gifts and reactions are on `main` ([PR #7](https://github.com/driedpampas/moonlit-tails/pull/7)); the new sounds are on the [music-sfx](https://github.com/driedpampas/moonlit-tails/tree/music-sfx) branch.
+Everything is on `main` ([PR #7](https://github.com/driedpampas/moonlit-tails/pull/7) for the story, gifts and reactions, [PR #8](https://github.com/driedpampas/moonlit-tails/pull/8) for the music and sounds).  
+Watch the [demo video](https://youtu.be/LY16mRLKPvM) (YouTube)
 
 - The full story: all 10 characters follow their scripts over 5 days ([format](Docs/Characters/STORY_FORMAT.md)). Up to three customers sit together, and friends can come in with them without ordering (Razor and Sniper with Sabre on Day 1)
 - Six new customers: Razor, Sniper, Haon, Hajun, Apollo and Valor, each with their own model and toon look
